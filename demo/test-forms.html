@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Bilingual Form Filler — Test Playground (EN & አማርኛ)</title>
+  <style>
+    body { font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; background: #ffffff; color: #111111; margin: 0; padding: 32px; }
+    .container { max-width: 1080px; margin: 0 auto; display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+    h1 { grid-column: 1 / -1; margin: 0; font-size: 22px; font-weight: 700; }
+    .subtitle { grid-column: 1 / -1; margin: -12px 0 8px; color: #52525b; font-size: 14px; }
+    form { background: #ffffff; padding: 20px; border: 1px solid #d4d4d8; border-radius: 6px; display: flex; flex-direction: column; gap: 12px; }
+    h2 { margin: 0 0 6px; font-size: 16px; border-bottom: 1px solid #e4e4e7; padding-bottom: 8px; }
+    .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; font-weight: 600; color: #111111; }
+    input, select, textarea { padding: 8px 10px; border: 1px solid #d4d4d8; border-radius: 4px; font-size: 13.5px; font-family: inherit; color: #111111; background: #ffffff; }
+    .inline { flex-direction: row; align-items: center; gap: 8px; font-weight: 500; }
+    button { background: #111111; color: #ffffff; border: none; padding: 10px; border-radius: 4px; font-weight: 600; cursor: pointer; }
+    @media (max-width: 820px) { .container { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>Bilingual Form Filler Test Playground</h1>
+    <p class="subtitle">Press <strong>Alt+Shift+F</strong> or click the extension icon to auto-fill both forms in their respective languages.</p>
+
+    <!-- Amharic Form -->
+    <form id="amharic-form">
+      <h2>የተጠቃሚ መመዝገቢያ ቅጽ (Amharic Form)</h2>
+      <div class="row">
+        <label>የመጀመሪያ ስም <input type="text" name="firstName" required /></label>
+        <label>የአባት ስም <input type="text" name="lastName" required /></label>
+      </div>
+      <div class="row">
+        <label>ኢሜይል <input type="email" name="email" /></label>
+        <label>ስልክ ቁጥር <input type="tel" name="phone" /></label>
+      </div>
+      <div class="row">
+        <label>ከተማ <input type="text" name="city" /></label>
+        <label>ክፍለ ከተማ <input type="text" name="subcity" /></label>
+      </div>
+      <div class="row">
+        <label>ወረዳ <input type="text" name="woreda" /></label>
+        <label>ቀበሌ <input type="text" name="kebele" /></label>
+      </div>
+      <div class="row">
+        <label>የትውልድ ቀን <input type="date" name="birthDate" /></label>
+        <label>ቀን/ወር/ዓ.ም (EC Date) <input type="text" name="ecDate" /></label>
+      </div>
+      <div class="row">
+        <label>ጾታ
+          <select name="gender">
+            <option value="">ምረጥ...</option>
+            <option value="M">ወንድ</option>
+            <option value="F">ሴት</option>
+          </select>
+        </label>
+        <label>የፋይዳ መታወቂያ <input type="text" name="faydaId" /></label>
+      </div>
+      <label>መልእክት / አስተያየት <textarea name="message" rows="3"></textarea></label>
+      <label class="inline"><input type="checkbox" name="terms" /> በውሎች እና ሁኔታዎች እስማማለሁ</label>
+      <button type="submit">መዝግብ</button>
+    </form>
+
+    <!-- English Form -->
+    <form id="english-form" lang="en">
+      <h2>User Registration Form (English Form)</h2>
+      <div class="row">
+        <label>First Name <input type="text" name="first_name" required /></label>
+        <label>Last Name <input type="text" name="last_name" required /></label>
+      </div>
+      <div class="row">
+        <label>Email Address <input type="email" name="email" /></label>
+        <label>Confirm Email <input type="email" name="confirmEmail" /></label>
+      </div>
+      <div class="row">
+        <label>Phone Number <input type="tel" name="phone" /></label>
+        <label>Employee Code <input type="text" name="empCode" pattern="[A-Z]{3}-\d{4}" /></label>
+      </div>
+      <div class="row">
+        <label>Password <input type="password" name="password" /></label>
+        <label>Confirm Password <input type="password" name="confirmPassword" /></label>
+      </div>
+      <div class="row">
+        <label>Company <input type="text" name="company" /></label>
+        <label>Job Title <input type="text" name="jobTitle" /></label>
+      </div>
+      <div class="row">
+        <label>City <input type="text" name="city" /></label>
+        <label>Country
+          <select name="country">
+            <option value="">Select country...</option>
+            <option value="ET">Ethiopia</option>
+            <option value="US">United States</option>
+            <option value="CA">Canada</option>
+          </select>
+        </label>
+      </div>
+      <div class="row">
+        <label>CAPTCHA (Should be skipped!) <input type="text" name="g-recaptcha-response" placeholder="Do not fill" /></label>
+        <label>Read-only (Should be skipped!) <input type="text" value="Locked" readonly /></label>
+      </div>
+      <label>Bio / Notes <textarea name="bio" rows="3"></textarea></label>
+      <label class="inline"><input type="checkbox" name="agree" /> I agree to the terms of service</label>
+      <button type="submit">Create Account</button>
+    </form>
+  </div>
+</body>
+</html>

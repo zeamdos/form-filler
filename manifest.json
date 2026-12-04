@@ -1,0 +1,70 @@
+{
+  "manifest_version": 3,
+  "name": "Bilingual Form Filler (EN / አማርኛ)",
+  "short_name": "FormFiller",
+  "version": "1.0.0",
+  "description": "Smart one-click form filler like Fake Filler with automatic English and Amharic (አማርኛ) detection, custom rules, and framework support.",
+  "icons": {
+    "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "action": {
+    "default_popup": "src/popup/popup.html",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "32": "icons/icon32.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    },
+    "default_title": "Bilingual Form Filler (Alt+Shift+F)"
+  },
+  "background": {
+    "service_worker": "src/background/service-worker.js"
+  },
+  "options_page": "src/options/options.html",
+  "permissions": [
+    "activeTab",
+    "storage",
+    "contextMenus",
+    "scripting"
+  ],
+  "commands": {
+    "fill-all-forms": {
+      "suggested_key": {
+        "default": "Alt+Shift+F",
+        "mac": "Alt+Shift+F"
+      },
+      "description": "Fill all forms on the current page (Auto-detect EN/አማ)"
+    },
+    "fill-amharic": {
+      "suggested_key": {
+        "default": "Alt+Shift+A",
+        "mac": "Alt+Shift+A"
+      },
+      "description": "Fill all forms in Amharic (አማርኛ)"
+    },
+    "clear-all-forms": {
+      "description": "Clear all form fields on the current page"
+    }
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "<all_urls>"
+      ],
+      "js": [
+        "src/shared/defaults.js",
+        "src/shared/storage.js",
+        "src/shared/data-en.js",
+        "src/shared/data-am.js",
+        "src/shared/detector.js",
+        "src/shared/matcher.js",
+        "src/content/content.js"
+      ],
+      "all_frames": true,
+      "run_at": "document_idle"
+    }
+  ]
+}

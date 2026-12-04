@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Bilingual Form Filler</title>
+  <link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+  <div class="popup">
+    <header class="header">
+      <div class="brand">
+        <img src="../../icons/icon32.png" alt="" class="logo" />
+        <div>
+          <h1>Form Filler</h1>
+          <p class="subtitle">EN &amp; አማርኛ Smart Fill</p>
+        </div>
+      </div>
+      <span class="badge">v1.0</span>
+    </header>
+
+    <section class="section">
+      <label class="section-label">Default Mode</label>
+      <div class="segmented" id="langSegmented" role="radiogroup" aria-label="Language Mode">
+        <button type="button" class="seg-btn" data-lang="auto">Auto (Smart)</button>
+        <button type="button" class="seg-btn" data-lang="am">Amharic</button>
+        <button type="button" class="seg-btn" data-lang="en">English</button>
+      </div>
+    </section>
+
+    <section class="actions">
+      <button type="button" id="btnFillAll" class="btn btn-primary">
+        <span>Fill All Forms</span>
+        <kbd>Alt+Shift+F</kbd>
+      </button>
+
+      <div class="btn-row">
+        <button type="button" id="btnFillAm" class="btn btn-secondary">Fill Amharic</button>
+        <button type="button" id="btnFillEn" class="btn btn-secondary">Fill English</button>
+      </div>
+
+      <button type="button" id="btnClear" class="btn btn-ghost">Clear All Fields</button>
+    </section>
+
+    <section class="toggles">
+      <label class="toggle-row">
+        <span>Overwrite filled fields</span>
+        <input type="checkbox" id="chkOverwrite" />
+      </label>
+      <label class="toggle-row">
+        <span>Fill selects, checkboxes &amp; radios</span>
+        <input type="checkbox" id="chkSelectsRadios" />
+      </label>
+    </section>
+
+    <div id="statusBar" class="status-bar" aria-live="polite"></div>
+
+    <footer class="footer">
+      <button type="button" id="btnOptions" class="link-btn">⚙ Settings &amp; Rules</button>
+      <button type="button" id="btnShortcuts" class="link-btn">⌨ Shortcuts</button>
+    </footer>
+  </div>
+
+  <script src="../shared/defaults.js"></script>
+  <script src="../shared/storage.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>

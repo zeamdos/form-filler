@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Settings — Bilingual Form Filler</title>
+  <link rel="stylesheet" href="options.css" />
+</head>
+<body>
+  <div class="layout">
+    <aside class="sidebar">
+      <div class="brand">
+        <img src="../../icons/icon48.png" alt="" />
+        <div>
+          <h1>Form Filler</h1>
+          <span>EN / አማርኛ Settings</span>
+        </div>
+      </div>
+
+      <nav class="nav">
+        <button type="button" class="nav-btn active" data-tab="general">General Settings</button>
+        <button type="button" class="nav-btn" data-tab="rules">Custom Field Rules</button>
+        <button type="button" class="nav-btn" data-tab="backup">Backup &amp; Reset</button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <p>Shortcut: <kbd>Alt+Shift+F</kbd></p>
+        <p>Amharic: <kbd>Alt+Shift+A</kbd></p>
+      </div>
+    </aside>
+
+    <main class="main">
+      <!-- General Settings -->
+      <section id="tab-general" class="tab-panel active">
+        <div class="panel-header">
+          <div>
+            <h2>General Settings</h2>
+            <p>Configure default language detection, formats, and framework behavior.</p>
+          </div>
+          <button type="button" id="btnSaveGeneral" class="btn btn-primary">Save Settings</button>
+        </div>
+
+        <div class="card grid-2">
+          <div class="field">
+            <label for="languageMode">Default Language Mode</label>
+            <select id="languageMode">
+              <option value="auto">Auto-Detect (EN / አማርኛ)</option>
+              <option value="am">Always Amharic (አማርኛ)</option>
+              <option value="en">Always English</option>
+            </select>
+          </div>
+
+          <div class="field">
+            <label for="ethiopianPhoneFormat">Ethiopian Phone Format</label>
+            <select id="ethiopianPhoneFormat">
+              <option value="local">Local (0911234567)</option>
+              <option value="intl">International (+251911234567)</option>
+            </select>
+          </div>
+
+          <div class="field">
+            <label for="emailDomain">Default Email Domain</label>
+            <input type="text" id="emailDomain" placeholder="example.com" />
+          </div>
+
+          <div class="field">
+            <label for="defaultPassword">Fixed Password (optional)</label>
+            <input type="text" id="defaultPassword" placeholder="Leave blank for random strong password" />
+          </div>
+
+          <div class="field">
+            <label for="passwordLength">Random Password Length</label>
+            <input type="number" id="passwordLength" min="8" max="32" />
+          </div>
+
+          <div class="field">
+            <label for="ignoreFieldsRegex">Ignore Fields Regex (CAPTCHA, CSRF, etc.)</label>
+            <input type="text" id="ignoreFieldsRegex" />
+          </div>
+
+          <div class="field" style="grid-column: 1 / -1;">
+            <label for="ignoredDomains">Ignored Domains (comma-separated, supports *.domain.com)</label>
+            <input type="text" id="ignoredDomains" placeholder="mail.google.com, accounts.google.com, *.mybank.com" />
+          </div>
+        </div>
+
+        <div class="card toggles-list">
+          <label class="switch-row">
+            <div>
+              <strong>Overwrite existing field values</strong>
+              <span>Replace values in fields that already contain text</span>
+            </div>
+            <input type="checkbox" id="overwriteExisting" />
+          </label>
+          <label class="switch-row">
+            <div>
+              <strong>Ignore hidden / invisible fields</strong>
+              <span>Skip fields hidden with display:none or visibility:hidden</span>
+            </div>
+            <input type="checkbox" id="ignoreHiddenFields" />
+          </label>
+          <label class="switch-row">
+            <div>
+              <strong>Fill &lt;select&gt; dropdowns</strong>
+              <span>Pick a random valid non-placeholder option</span>
+            </div>
+            <input type="checkbox" id="fillSelects" />
+          </label>
+          <label class="switch-row">
+            <div>
+              <strong>Fill custom UI dropdowns (React/MUI/ARIA comboboxes)</strong>
+              <span>Open role="combobox" / aria-haspopup="listbox" menus and select an option</span>
+            </div>
+            <input type="checkbox" id="fillCustomComboboxes" />
+          </label>
+          <label class="switch-row">
+            <div>
+              <strong>Fill checkboxes &amp; radio groups</strong>
+              <span>Check boxes and pick one radio option per group</span>
+            </div>
+            <input type="checkbox" id="fillCheckboxesAndRadios" />
+          </label>
+          <label class="switch-row">
+            <div>
+              <strong>Trigger React / Vue / Angular events</strong>
+              <span>Use native value setters and dispatch focus, input, change, and blur</span>
+            </div>
+            <input type="checkbox" id="triggerEvents" />
+          </label>
+          <label class="switch-row">
+            <div>
+              <strong>Show toast notification</strong>
+              <span>Display a brief summary badge in the bottom-right after filling</span>
+            </div>
+            <input type="checkbox" id="showToast" />
+          </label>
+        </div>
+      </section>
+
+      <!-- Custom Field Rules -->
+      <section id="tab-rules" class="tab-panel">
+        <div class="panel-header">
+          <div>
+            <h2>Custom Field Rules</h2>
+            <p>Rules are evaluated from top to bottom. Put specific rules above generic ones.</p>
+          </div>
+          <button type="button" id="btnAddRule" class="btn btn-primary">+ Add Rule</button>
+        </div>
+
+        <div class="rules-toolbar">
+          <input type="search" id="ruleSearch" placeholder="Filter rules by name, type, or matcher..." />
+        </div>
+
+        <div id="rulesList" class="rules-list"></div>
+      </section>
+
+      <!-- Backup & Reset -->
+      <section id="tab-backup" class="tab-panel">
+        <div class="panel-header">
+          <div>
+            <h2>Backup &amp; Reset</h2>
+            <p>Export your settings and custom rules as JSON, import from a file, or reset to defaults.</p>
+          </div>
+        </div>
+
+        <div class="card backup-actions">
+          <button type="button" id="btnExport" class="btn btn-secondary">Export Settings (JSON)</button>
+          <label class="btn btn-secondary file-btn">
+            Import Settings (JSON)
+            <input type="file" id="importFile" accept="application/json,.json" hidden />
+          </label>
+          <button type="button" id="btnReset" class="btn btn-danger">Reset All to Defaults</button>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Rule Modal -->
+  <div id="ruleModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="modalTitle">Add Custom Rule</h3>
+        <button type="button" id="btnCloseModal" class="icon-btn">&times;</button>
+      </div>
+      <form id="ruleForm" class="modal-body">
+        <input type="hidden" id="ruleId" />
+        <div class="field">
+          <label for="ruleName">Rule Name</label>
+          <input type="text" id="ruleName" required placeholder="e.g., Employee ID" />
+        </div>
+
+        <div class="grid-2">
+          <div class="field">
+            <label for="ruleType">Data Type</label>
+            <select id="ruleType">
+              <option value="firstName">First Name</option>
+              <option value="middleName">Middle / Father Name</option>
+              <option value="lastName">Last / Grandfather Name</option>
+              <option value="fullName">Full Name</option>
+              <option value="email">Email</option>
+              <option value="confirmEmail">Confirm Email</option>
+              <option value="phone">Phone</option>
+              <option value="username">Username</option>
+              <option value="password">Password</option>
+              <option value="confirmPassword">Confirm Password</option>
+              <option value="url">Website / URL</option>
+              <option value="city">City</option>
+              <option value="subcity">Subcity (ክፍለ ከተማ)</option>
+              <option value="woreda">Woreda (ወረዳ)</option>
+              <option value="kebele">Kebele (ቀበሌ)</option>
+              <option value="region">Region / State</option>
+              <option value="country">Country</option>
+              <option value="zipCode">Postal / ZIP</option>
+              <option value="streetAddress">Street Address</option>
+              <option value="address">Full Address</option>
+              <option value="company">Company</option>
+              <option value="jobTitle">Job Title</option>
+              <option value="nationalId">National ID / FAN</option>
+              <option value="birthDate">Birth Date</option>
+              <option value="ethiopianDate">Ethiopian Calendar Date (ዓ.ም)</option>
+              <option value="age">Age</option>
+              <option value="subject">Subject</option>
+              <option value="sentence">Sentence</option>
+              <option value="paragraph">Paragraph / Bio</option>
+              <option value="customText">Custom Static Text</option>
+              <option value="regex">Regex Pattern Generator</option>
+            </select>
+          </div>
+
+          <div class="field">
+            <label for="ruleLang">Language</label>
+            <select id="ruleLang">
+              <option value="auto">Auto-Detect</option>
+              <option value="am">Amharic (አማርኛ)</option>
+              <option value="en">English</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="ruleMatchers">Matchers (comma-separated keywords or /regex/i)</label>
+          <input type="text" id="ruleMatchers" required placeholder="e.g., employeeid, empid, የሠራተኛመለያ" />
+        </div>
+
+        <div class="field hidden" id="customValueWrap">
+          <label for="ruleCustomValue">Custom Value</label>
+          <input type="text" id="ruleCustomValue" placeholder="Exact value to fill" />
+        </div>
+
+        <div class="field hidden" id="regexPatternWrap">
+          <label for="ruleRegexPattern">Regex Pattern (e.g., EMP-\d{4} or [A-Z]{3}-\d{5})</label>
+          <input type="text" id="ruleRegexPattern" placeholder="EMP-\d{4}" />
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" id="btnCancelModal" class="btn btn-secondary">Cancel</button>
+          <button type="submit" class="btn btn-primary">Save Rule</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <script src="../shared/defaults.js"></script>
+  <script src="../shared/storage.js"></script>
+  <script src="options.js"></script>
+</body>
+</html>

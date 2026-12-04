@@ -1,0 +1,211 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+
+const { DEFAULT_SETTINGS, DEFAULT_RULES } = require('../src/shared/defaults');
+const detector = require('../src/shared/detector');
+const matcher = require('../src/shared/matcher');
+
+test('detector identifies Ethiopic script and Amharic forms even with Latin field names', () => {
+  assert.equal(detector.hasEthiopic('የመጀመሪያ ስም'), true);
+  assert.equal(detector.hasEthiopic('First Name'), false);
+
+  // Field-level Amharic label
+  const lang1 = detector.detectLanguage(
+    { name: 'firstName', label: 'የመጀመሪያ ስም', placeholder: '' },
+    {},
+    'auto'
+  );
+  assert.equal(lang1, 'am');
+
+  // Form-level Amharic context with Latin field name & no field label
+  const lang2 = detector.detectLanguage(
+    { name: 'city', label: '', placeholder: '' },
+    { formText: 'የተጠቃሚ መመዝገቢያ ቅጽ የመጀመሪያ ስም የአባት ስም ከተማ ወረዳ ቀበሌ', formLang: '' },
+    'auto'
+  );
+  assert.equal(lang2, 'am');
+
+  // Explicit mode override
+  const lang3 = detector.detectLanguage(
+    { name: 'firstName', label: 'የመጀመሪያ ስም' },
+    {},
+    'en'
+  );
+  assert.equal(lang3, 'en');
+
+  // Ethiopic label must still win even when <html lang="en"> or formLang="en"
+  const lang4 = detector.detectLanguage(
+    { name: 'firstName', label: 'የመጀመሪያ ስም', lang: 'en' },
+    { pageLang: 'en' },
+    'auto'
+  );
+  assert.equal(lang4, 'am');
+});
+
+test('matcher respects rule priority and matches both English and Amharic fields', () => {
+  const confirmRule = matcher.matchRule({ name: 'confirm_password', label: 'Confirm Password' }, DEFAULT_RULES);
+  assert.equal(confirmRule.type, 'confirmPassword');
+
+  const amSubcityRule = matcher.matchRule({ name: 'field_12', label: 'ክፍለ ከተማ' }, DEFAULT_RULES);
+  assert.equal(amSubcityRule.type, 'subcity');
+
+  const amFirstNameRule = matcher.matchRule({ name: 'x1', placeholder: 'የመጀመሪያ ስም' }, DEFAULT_RULES);
+  assert.equal(amFirstNameRule.type, 'firstName');
+
+  const autocompleteRule = matcher.matchRule({ name: 'foo', autocomplete: 'postal-code' }, DEFAULT_RULES);
+  assert.equal(autocompleteRule.type, 'zipCode');
+});
+
+test('matcher skips CAPTCHA, hidden, disabled, and readonly fields', () => {
+  assert.equal(matcher.isIgnoredField({ type: 'hidden' }, DEFAULT_SETTINGS), true);
+  assert.equal(matcher.isIgnoredField({ type: 'text', disabled: true }, DEFAULT_SETTINGS), true);
+  assert.equal(matcher.isIgnoredField({ type: 'text', readOnly: true }, DEFAULT_SETTINGS), true);
+  assert.equal(matcher.isIgnoredField({ type: 'text', name: 'g-recaptcha-response' }, DEFAULT_SETTINGS), true);
+  assert.equal(matcher.isIgnoredField({ type: 'text', name: 'firstName' }, DEFAULT_SETTINGS), false);
+});
+
+test('value generation produces authentic Amharic & English values and obeys constraints', () => {
+  const amName = matcher.generateValueForField(
+    { tagName: 'input', type: 'text', name: 'firstName', label: 'የመጀመሪያ ስም' },
+    'am',
+    DEFAULT_SETTINGS,
+    DEFAULT_RULES,
+    {}
+  );
+  assert.equal(detector.hasEthiopic(amName), true);
+
+  const amPhoneLocal = matcher.generateValueForField(
+    { tagName: 'input', type: 'tel', name: 'phone' },
+    'am',
+    { ...DEFAULT_SETTINGS, ethiopianPhoneFormat: 'local' },
+    DEFAULT_RULES,
+    {}
+  );
+  assert.match(amPhoneLocal, /^0[79]\d{8}$/);
+
+  const amPhoneIntl = matcher.generateValueForField(
+    { tagName: 'input', type: 'tel', name: 'phone' },
+    'am',
+    { ...DEFAULT_SETTINGS, ethiopianPhoneFormat: 'intl' },
+    DEFAULT_RULES,
+    {}
+  );
+  assert.match(amPhoneIntl, /^\+251[79]\d{8}$/);
+
+  const amEmail = matcher.generateValueForField(
+    { tagName: 'input', type: 'email', name: 'email' },
+    'am',
+    DEFAULT_SETTINGS,
+    DEFAULT_RULES,
+    {}
+  );
+  assert.match(amEmail, /^[a-z]+\.[a-z]+\d+@example\.com$/);
+
+  // Password + Confirm Password share state within the same fill pass
+  const ctx = {};
+  const pwd = matcher.generateValueForField(
+    { tagName: 'input', type: 'password', name: 'password' },
+    'en',
+    DEFAULT_SETTINGS,
+    DEFAULT_RULES,
+    ctx
+  );
+  const confirmPwd = matcher.generateValueForField(
+    { tagName: 'input', type: 'password', name: 'confirmPassword' },
+    'en',
+    DEFAULT_SETTINGS,
+    DEFAULT_RULES,
+    ctx
+  );
+  assert.equal(pwd, confirmPwd);
+  assert.ok(pwd.length >= 12);
+
+  // maxLength constraint
+  const shortText = matcher.generateValueForField(
+    { tagName: 'input', type: 'text', name: 'bio', maxLength: 10 },
+    'en',
+    DEFAULT_SETTINGS,
+    DEFAULT_RULES,
+    {}
+  );
+  assert.ok(shortText.length <= 10);
+
+  // Number min/max/step constraint
+  const num = Number(
+    matcher.generateValueForField(
+      { tagName: 'input', type: 'number', min: '10', max: '20', step: '5' },
+      'en',
+      DEFAULT_SETTINGS,
+      DEFAULT_RULES,
+      {}
+    )
+  );
+  assert.ok([10, 15, 20].includes(num));
+});
+
+test('fill context keeps persona, confirmEmail, ethiopianDate, pattern, and ignoredDomains consistent', () => {
+  const ctx = matcher.createFillContext(DEFAULT_SETTINGS);
+
+  const fn = matcher.generateValueForField(
+    { tagName: 'input', type: 'text', name: 'firstName' },
+    'en',
+    DEFAULT_SETTINGS,
+    DEFAULT_RULES,
+    ctx
+  );
+  const ln = matcher.generateValueForField(
+    { tagName: 'input', type: 'text', name: 'lastName' },
+    'en',
+    DEFAULT_SETTINGS,
+    DEFAULT_RULES,
+    ctx
+  );
+  const full = matcher.generateValueForField(
+    { tagName: 'input', type: 'text', name: 'fullName' },
+    'en',
+    DEFAULT_SETTINGS,
+    DEFAULT_RULES,
+    ctx
+  );
+  assert.equal(full, `${fn} ${ln}`);
+
+  const email = matcher.generateValueForField(
+    { tagName: 'input', type: 'email', name: 'email' },
+    'am',
+    DEFAULT_SETTINGS,
+    DEFAULT_RULES,
+    ctx
+  );
+  const confirmEmail = matcher.generateValueForField(
+    { tagName: 'input', type: 'email', name: 'confirmEmail' },
+    'am',
+    DEFAULT_SETTINGS,
+    DEFAULT_RULES,
+    ctx
+  );
+  assert.equal(email, confirmEmail);
+
+  const ethDate = matcher.generateValueForField(
+    { tagName: 'input', type: 'text', name: 'ecDate', label: 'ቀን/ወር/ዓ.ም' },
+    'am',
+    DEFAULT_SETTINGS,
+    DEFAULT_RULES,
+    ctx
+  );
+  assert.match(ethDate, /^\d{2}\/\d{2}\/\d{4}$/);
+
+  const patVal = matcher.generateValueForField(
+    { tagName: 'input', type: 'text', name: 'customCode', pattern: '[A-Z]{3}-\\d{4}' },
+    'en',
+    DEFAULT_SETTINGS,
+    DEFAULT_RULES,
+    ctx
+  );
+  assert.match(patVal, /^[A-Z]{3}-\d{4}$/);
+
+  assert.equal(matcher.isDomainIgnored('mail.google.com', ['mail.google.com', '*.bank.et']), true);
+  assert.equal(matcher.isDomainIgnored('portal.bank.et', ['mail.google.com', '*.bank.et']), true);
+  assert.equal(matcher.isDomainIgnored('example.com', ['mail.google.com', '*.bank.et']), false);
+});
