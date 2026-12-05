@@ -43,7 +43,42 @@
     document.getElementById('fillCheckboxesAndRadios').checked = Boolean(s.fillCheckboxesAndRadios);
     document.getElementById('triggerEvents').checked = Boolean(s.triggerEvents);
     document.getElementById('showToast').checked = Boolean(s.showToast);
+
+    const prof = s.customProfile || {};
+    document.getElementById('useCustomProfile').checked = Boolean(s.useCustomProfile);
+    document.getElementById('profFirstName').value = prof.firstName || '';
+    document.getElementById('profLastName').value = prof.lastName || '';
+    document.getElementById('profEmail').value = prof.email || '';
+    document.getElementById('profPhone').value = prof.phone || '';
+    document.getElementById('profCity').value = prof.city || '';
+    document.getElementById('profSubcity').value = prof.subcity || '';
+    document.getElementById('profWoreda').value = prof.woreda || '';
+    document.getElementById('profKebele').value = prof.kebele || '';
+    document.getElementById('profCompany').value = prof.company || '';
+    document.getElementById('profJobTitle').value = prof.jobTitle || '';
+    document.getElementById('profBio').value = prof.bio || '';
   }
+
+  document.getElementById('btnSaveProfile').addEventListener('click', async () => {
+    const updated = {
+      useCustomProfile: document.getElementById('useCustomProfile').checked,
+      customProfile: {
+        firstName: document.getElementById('profFirstName').value.trim(),
+        lastName: document.getElementById('profLastName').value.trim(),
+        email: document.getElementById('profEmail').value.trim(),
+        phone: document.getElementById('profPhone').value.trim(),
+        city: document.getElementById('profCity').value.trim(),
+        subcity: document.getElementById('profSubcity').value.trim(),
+        woreda: document.getElementById('profWoreda').value.trim(),
+        kebele: document.getElementById('profKebele').value.trim(),
+        company: document.getElementById('profCompany').value.trim(),
+        jobTitle: document.getElementById('profJobTitle').value.trim(),
+        bio: document.getElementById('profBio').value.trim()
+      }
+    };
+    state.settings = await storage.saveSettings(updated);
+    showToast('Profile saved');
+  });
 
   document.getElementById('btnSaveGeneral').addEventListener('click', async () => {
     const updated = {

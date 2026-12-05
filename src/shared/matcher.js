@@ -255,6 +255,19 @@
     };
   }
 
+  function getCustomProfileValue(type, settings) {
+    if (!settings?.useCustomProfile || !settings?.customProfile) return null;
+    const prof = settings.customProfile;
+    if (type === 'fullName') {
+      const joined = [prof.firstName, prof.lastName].filter(Boolean).join(' ').trim();
+      return joined || null;
+    }
+    if (type === 'confirmEmail' && prof.email) return prof.email.trim();
+    if (type === 'paragraph' && prof.bio) return prof.bio.trim();
+    const val = prof[type];
+    return typeof val === 'string' && val.trim() ? val.trim() : null;
+  }
+
   function generateValueForField(fieldMeta, detectedLang, settings = {}, rules = [], contextState = {}) {
     const { dataEn, dataAm, defaults } = getDeps();
     const activeRules = rules && rules.length ? rules : defaults.DEFAULT_RULES;
@@ -269,14 +282,15 @@
         if (matchedRule?.type === 'confirmEmail' && contextState.lastEmail) {
           return contextState.lastEmail;
         }
-        const email = (detectedLang === 'am' ? dataAm : dataEn).generate('email', settings, persona);
+        const profileEmail = getCustomProfileValue('email', settings);
+        const email = profileEmail || (detectedLang === 'am' ? dataAm : dataEn).generate('email', settings, persona);
         contextState.lastEmail = email;
         return email;
       }
       case 'url':
         return (detectedLang === 'am' ? dataAm : dataEn).generate('url', settings, persona);
       case 'tel':
-        return (detectedLang === 'am' ? dataAm : dataEn).generate('phone', settings, persona);
+        return getCustomProfileValue('phone', settings) || (detectedLang === 'am' ? dataAm : dataEn).generate('phone', settings, persona);
       case 'password': {
         const matchedRule = matchRule(fieldMeta, activeRules);
         if (matchedRule?.type === 'confirmPassword' && contextState.lastPassword) {
@@ -334,7 +348,7 @@
       } else if (rule.type === 'ethiopianDate') {
         value = dataAm.generate('ethiopianDate', settings, activePersona);
       } else {
-        value = provider.generate(rule.type, settings, activePersona);
+        value = getCustomProfileValue(rule.type, settings) || provider.generate(rule.type, settings, activePersona);
       }
     } else if (fieldMeta.pattern) {
       value = generateFromSimpleRegex(fieldMeta.pattern);

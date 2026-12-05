@@ -19,6 +19,7 @@
 
       <nav class="nav">
         <button type="button" class="nav-btn active" data-tab="general">General Settings</button>
+        <button type="button" class="nav-btn" data-tab="profile">My Profile</button>
         <button type="button" class="nav-btn" data-tab="rules">Custom Field Rules</button>
         <button type="button" class="nav-btn" data-tab="backup">Backup &amp; Reset</button>
       </nav>
@@ -134,6 +135,41 @@
             </div>
             <input type="checkbox" id="showToast" />
           </label>
+        </div>
+      </section>
+
+      <!-- My Profile -->
+      <section id="tab-profile" class="tab-panel">
+        <div class="panel-header">
+          <div>
+            <h2>My Profile (Optional)</h2>
+            <p>Use your own saved info for matching fields, or leave off for random fake data.</p>
+          </div>
+          <button type="button" id="btnSaveProfile" class="btn btn-primary">Save Profile</button>
+        </div>
+
+        <div class="card toggles-list">
+          <label class="switch-row">
+            <div>
+              <strong>Use my saved profile when filling forms</strong>
+              <span>Any blank profile field below will still fall back to smart random generation</span>
+            </div>
+            <input type="checkbox" id="useCustomProfile" />
+          </label>
+        </div>
+
+        <div class="card grid-2">
+          <div class="field"><label for="profFirstName">First Name</label><input type="text" id="profFirstName" /></div>
+          <div class="field"><label for="profLastName">Last Name</label><input type="text" id="profLastName" /></div>
+          <div class="field"><label for="profEmail">Email</label><input type="email" id="profEmail" /></div>
+          <div class="field"><label for="profPhone">Phone</label><input type="tel" id="profPhone" /></div>
+          <div class="field"><label for="profCity">City</label><input type="text" id="profCity" /></div>
+          <div class="field"><label for="profSubcity">Subcity</label><input type="text" id="profSubcity" /></div>
+          <div class="field"><label for="profWoreda">Woreda</label><input type="text" id="profWoreda" /></div>
+          <div class="field"><label for="profKebele">Kebele</label><input type="text" id="profKebele" /></div>
+          <div class="field"><label for="profCompany">Company</label><input type="text" id="profCompany" /></div>
+          <div class="field"><label for="profJobTitle">Job Title</label><input type="text" id="profJobTitle" /></div>
+          <div class="field" style="grid-column: 1 / -1;"><label for="profBio">Bio / Default Answer</label><input type="text" id="profBio" /></div>
         </div>
       </section>
 

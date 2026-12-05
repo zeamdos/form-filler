@@ -15,7 +15,21 @@
     showToast: true,
     fillCheckboxesAndRadios: true,
     fillSelects: true,
-    fillCustomComboboxes: true
+    fillCustomComboboxes: true,
+    useCustomProfile: false,
+    customProfile: {
+      firstName: '',
+      lastName: '',
+      email: '',
+      phone: '',
+      city: '',
+      subcity: '',
+      woreda: '',
+      kebele: '',
+      company: '',
+      jobTitle: '',
+      bio: ''
+    }
   };
 
   // Ordered from most specific to most generic (Fake Filler priority model).
@@ -235,6 +249,46 @@
       name: 'Age',
       type: 'age',
       matchers: ['age', 'yourage', 'ዕድሜ', 'እድሜ'],
+      enabled: true,
+      language: 'auto'
+    },
+    {
+      id: 'rule-education',
+      name: 'Education / University',
+      type: 'education',
+      matchers: ['university', 'college', 'school', 'degree', 'education', 'major', 'fieldofstudy', 'ዩኒቨርሲቲ', 'ትምህርት', 'ዲግሪ', 'ኮሌጅ', 'የትምህርትደረጃ'],
+      enabled: true,
+      language: 'auto'
+    },
+    {
+      id: 'rule-skills',
+      name: 'Skills / Expertise',
+      type: 'skills',
+      matchers: ['skills', 'skill', 'technologies', 'expertise', 'competency', 'ክህሎት', 'ችሎታ', 'ሙያዊክህሎት'],
+      enabled: true,
+      language: 'auto'
+    },
+    {
+      id: 'rule-experience',
+      name: 'Work Experience',
+      type: 'experience',
+      matchers: ['experience', 'workhistory', 'background', 'ልምድ', 'የሥራልምድ', 'የስራልምድ'],
+      enabled: true,
+      language: 'auto'
+    },
+    {
+      id: 'rule-motivation',
+      name: 'Why / Motivation / Reason',
+      type: 'motivation',
+      matchers: ['why', 'motivation', 'reason', 'purpose', 'goal', 'ለምን', 'ምክንያት', 'ዓላማ'],
+      enabled: true,
+      language: 'auto'
+    },
+    {
+      id: 'rule-referral',
+      name: 'How Did You Hear About Us',
+      type: 'referral',
+      matchers: ['howdidyouhear', 'referral', 'foundus', 'እንዴትአወቁን', 'ከየትሰሙ'],
       enabled: true,
       language: 'auto'
     },

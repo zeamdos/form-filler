@@ -50,6 +50,37 @@
     'Application submission details'
   ];
 
+  const EDUCATIONS = [
+    'B.Sc. in Computer Science, Addis Ababa University',
+    'B.A. in Business Administration',
+    'B.Sc. in Software Engineering',
+    'M.Sc. in Information Systems'
+  ];
+
+  const SKILLS = [
+    'JavaScript, TypeScript, React, Node.js, and SQL',
+    'Project management, QA automation, and data analysis',
+    'Python, API design, cloud deployment, and UI/UX testing'
+  ];
+
+  const EXPERIENCES = [
+    '3+ years building and testing web applications in agile teams.',
+    '4 years of experience in software engineering and system integration.',
+    '2 years in product operations, QA, and customer onboarding.'
+  ];
+
+  const MOTIVATIONS = [
+    'I am excited to contribute my technical skills, learn from the team, and help deliver reliable products.',
+    'This aligns closely with my background and long-term career goals in building impactful tools.'
+  ];
+
+  const REFERRALS = [
+    'LinkedIn',
+    'Friend or colleague',
+    'Google Search',
+    'Telegram channel'
+  ];
+
   const SENTENCES = [
     'Looking forward to testing the updated workflow across all environments.',
     'Please review the attached details and let us know if anything else is needed.',
@@ -136,6 +167,16 @@
         return String(randInt(20, 58));
       case 'subject':
         return pick(SUBJECTS);
+      case 'education':
+        return pick(EDUCATIONS);
+      case 'skills':
+        return pick(SKILLS);
+      case 'experience':
+        return pick(EXPERIENCES);
+      case 'motivation':
+        return pick(MOTIVATIONS);
+      case 'referral':
+        return pick(REFERRALS);
       case 'sentence':
         return pick(SENTENCES);
       case 'paragraph':

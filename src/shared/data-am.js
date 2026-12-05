@@ -84,6 +84,37 @@
     'የአጋርነት እና የሥራ ጥያቄ'
   ];
 
+  const EDUCATIONS = [
+    'በኮምፒውተር ሳይንስ የመጀመሪያ ዲግሪ — አዲስ አበባ ዩኒቨርሲቲ',
+    'በሶፍትዌር ምህንድስና የመጀመሪያ ዲግሪ',
+    'በቢዝነስ አስተዳደር የመጀመሪያ ዲግሪ',
+    'በኢንፎርሜሽን ሲስተምስ ሁለተኛ ዲግሪ'
+  ];
+
+  const SKILLS = [
+    'የድረ-ገጽ ልማት፣ ጃቫስክሪፕት፣ ፓይዘን እና የውሂብ ጎታ አስተዳደር',
+    'የፕሮጀክት አስተዳደር፣ የጥራት ቁጥጥር እና የቡድን ሥራ',
+    'የሶፍትዌር ሙከራ፣ API ልማት እና የደንበኛ አገልግሎት'
+  ];
+
+  const EXPERIENCES = [
+    'በሶፍትዌር ልማት እና ሙከራ ላይ የ3 ዓመት የሥራ ልምድ አለኝ።',
+    'በቴክኖሎጂ እና በፕሮጀክት አስተዳደር ዘርፍ የ4 ዓመት ልምድ አለኝ።',
+    'በውሂብ ትንተና እና በሲስተም ድጋፍ ላይ የ2 ዓመት ልምድ አለኝ።'
+  ];
+
+  const MOTIVATIONS = [
+    'ያለኝን ሙያዊ እውቀትና ክህሎት በመጠቀም ለድርጅቱ ስኬት አስተዋጽኦ ለማድረግ እና አዳዲስ ልምዶችን ለመቅሰም እፈልጋለሁ።',
+    'ይህ ዕድል ከትምህርቴና ከሙያዊ ዓላማዬ ጋር በቀጥታ ስለሚገናኝ በከፍተኛ ፍላጎት አመልክቻለሁ።'
+  ];
+
+  const REFERRALS = [
+    'ከቴሌግራም ቻናል',
+    'ከጓደኛ ወይም ከሥራ ባልደረባ',
+    'ከሊንክድኢን (LinkedIn)',
+    'ከጉግል ፍለጋ'
+  ];
+
   const SENTENCES = [
     'ይህ መረጃ የቅጽ መሙያ ሙከራን ለማረጋገጥ የተዘጋጀ ነው።',
     'እባክዎ የተላከውን መረጃ ይመልከቱ እና ተጨማሪ ነገር ካለ ያሳውቁን።',
@@ -188,6 +219,16 @@
         return String(randInt(20, 58));
       case 'subject':
         return pick(SUBJECTS);
+      case 'education':
+        return pick(EDUCATIONS);
+      case 'skills':
+        return pick(SKILLS);
+      case 'experience':
+        return pick(EXPERIENCES);
+      case 'motivation':
+        return pick(MOTIVATIONS);
+      case 'referral':
+        return pick(REFERRALS);
       case 'sentence':
         return pick(SENTENCES);
       case 'paragraph':

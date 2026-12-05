@@ -110,6 +110,7 @@
   function extractFieldMetadata(el) {
     const closestLangEl = el.closest('[lang]:not(html):not(body)');
     const label = getAssociatedLabelText(el);
+    const nearbyText = getNearbyQuestionText(el);
     return {
       tagName: el.tagName.toLowerCase(),
       type: el.tagName === 'INPUT' ? (el.type || 'text').toLowerCase() : el.tagName.toLowerCase(),
@@ -122,7 +123,7 @@
       autocomplete: el.getAttribute('autocomplete') || '',
       lang: el.getAttribute('lang') || closestLangEl?.getAttribute('lang') || '',
       label,
-      nearbyText: label ? '' : getNearbyQuestionText(el),
+      nearbyText: nearbyText !== label ? nearbyText : '',
       disabled: Boolean(el.disabled),
       readOnly: Boolean(el.readOnly),
       maxLength: el.maxLength > 0 ? el.maxLength : null,
@@ -267,8 +268,8 @@
     const form = el.closest('form');
     if (form) {
       if (!pageCache.formMap.has(form)) {
-        const labelsText = Array.from(form.querySelectorAll('label, legend, h1, h2, h3, h4, p, span'))
-          .slice(0, 60)
+        const labelsText = Array.from(form.querySelectorAll('label, legend, [role="heading"], h1, h2, h3, h4, p, span'))
+          .slice(0, 200)
           .map((n) => n.textContent || '')
           .join(' ');
         pageCache.formMap.set(form, {

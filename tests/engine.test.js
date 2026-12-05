@@ -209,3 +209,70 @@ test('fill context keeps persona, confirmEmail, ethiopianDate, pattern, and igno
   assert.equal(matcher.isDomainIgnored('portal.bank.et', ['mail.google.com', '*.bank.et']), true);
   assert.equal(matcher.isDomainIgnored('example.com', ['mail.google.com', '*.bank.et']), false);
 });
+
+test('weighted detector handles mixed Google-Forms-style questions and boilerplate', () => {
+  const mixedFormScope = {
+    formLang: 'en',
+    formText: 'Registration Form Required Your answer First Name Email Address Phone Number',
+    pageLang: 'en'
+  };
+
+  // Amharic question inside an English-headed form with "* Required" boilerplate
+  const amQuestionLang = detector.detectLanguage(
+    { label: '*', nearbyText: 'የመጀመሪያ ስም * Required', placeholder: 'Your answer' },
+    mixedFormScope,
+    'auto'
+  );
+  assert.equal(amQuestionLang, 'am');
+
+  // English question inside the same form
+  const enQuestionLang = detector.detectLanguage(
+    { label: 'University or College *', nearbyText: 'University or College * Required', placeholder: 'Your answer' },
+    mixedFormScope,
+    'auto'
+  );
+  assert.equal(enQuestionLang, 'en');
+});
+
+test('question-intent rules and custom user profile work in both English and Amharic', () => {
+  const amSkills = matcher.generateValueForField(
+    { tagName: 'textarea', type: 'textarea', label: 'ክህሎትዎ ምንድን ነው?' },
+    'am',
+    DEFAULT_SETTINGS,
+    DEFAULT_RULES,
+    {}
+  );
+  assert.equal(detector.hasEthiopic(amSkills), true);
+
+  const enMotivation = matcher.generateValueForField(
+    { tagName: 'textarea', type: 'textarea', label: 'Why do you want to join?' },
+    'en',
+    DEFAULT_SETTINGS,
+    DEFAULT_RULES,
+    {}
+  );
+  assert.ok(enMotivation.length > 20);
+
+  const profileSettings = {
+    ...DEFAULT_SETTINGS,
+    useCustomProfile: true,
+    customProfile: {
+      ...DEFAULT_SETTINGS.customProfile,
+      firstName: 'Nardos',
+      lastName: 'Regassa',
+      email: 'nardos@example.com'
+    }
+  };
+  assert.equal(
+    matcher.generateValueForField({ tagName: 'input', type: 'text', name: 'firstName' }, 'en', profileSettings, DEFAULT_RULES, {}),
+    'Nardos'
+  );
+  assert.equal(
+    matcher.generateValueForField({ tagName: 'input', type: 'text', name: 'fullName' }, 'en', profileSettings, DEFAULT_RULES, {}),
+    'Nardos Regassa'
+  );
+  assert.equal(
+    matcher.generateValueForField({ tagName: 'input', type: 'email', name: 'email' }, 'en', profileSettings, DEFAULT_RULES, {}),
+    'nardos@example.com'
+  );
+});
