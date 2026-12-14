@@ -21,10 +21,39 @@
     setTimeout(() => t.classList.add('hidden'), 2200);
   }
 
+  const PROFILE_FIELDS = [
+    ['profFirstName', 'firstName'],
+    ['profMiddleName', 'middleName'],
+    ['profLastName', 'lastName'],
+    ['profEmail', 'email'],
+    ['profPhone', 'phone'],
+    ['profBirthDate', 'birthDate'],
+    ['profNationalId', 'nationalId'],
+    ['profCountry', 'country'],
+    ['profRegion', 'region'],
+    ['profCity', 'city'],
+    ['profSubcity', 'subcity'],
+    ['profWoreda', 'woreda'],
+    ['profKebele', 'kebele'],
+    ['profStreetAddress', 'streetAddress'],
+    ['profZipCode', 'zipCode'],
+    ['profCompany', 'company'],
+    ['profJobTitle', 'jobTitle'],
+    ['profUsername', 'username'],
+    ['profUrl', 'url'],
+    ['profBio', 'bio']
+  ];
+
+  function activateTab(tabName) {
+    const targetBtn = navBtns.find((b) => b.dataset.tab === tabName);
+    if (!targetBtn) return;
+    navBtns.forEach((b) => b.classList.toggle('active', b === targetBtn));
+    panels.forEach((p) => p.classList.toggle('active', p.id === `tab-${tabName}`));
+  }
+
   for (const btn of navBtns) {
     btn.addEventListener('click', () => {
-      navBtns.forEach((b) => b.classList.toggle('active', b === btn));
-      panels.forEach((p) => p.classList.toggle('active', p.id === `tab-${btn.dataset.tab}`));
+      activateTab(btn.dataset.tab);
     });
   }
 
@@ -46,38 +75,59 @@
 
     const prof = s.customProfile || {};
     document.getElementById('useCustomProfile').checked = Boolean(s.useCustomProfile);
-    document.getElementById('profFirstName').value = prof.firstName || '';
-    document.getElementById('profLastName').value = prof.lastName || '';
-    document.getElementById('profEmail').value = prof.email || '';
-    document.getElementById('profPhone').value = prof.phone || '';
-    document.getElementById('profCity').value = prof.city || '';
-    document.getElementById('profSubcity').value = prof.subcity || '';
-    document.getElementById('profWoreda').value = prof.woreda || '';
-    document.getElementById('profKebele').value = prof.kebele || '';
-    document.getElementById('profCompany').value = prof.company || '';
-    document.getElementById('profJobTitle').value = prof.jobTitle || '';
-    document.getElementById('profBio').value = prof.bio || '';
+    for (const [elId, key] of PROFILE_FIELDS) {
+      const el = document.getElementById(elId);
+      if (el) el.value = prof[key] || '';
+    }
+  }
+
+  function readProfileFromForm() {
+    const customProfile = {};
+    for (const [elId, key] of PROFILE_FIELDS) {
+      const el = document.getElementById(elId);
+      customProfile[key] = el ? el.value.trim() : '';
+    }
+    return customProfile;
   }
 
   document.getElementById('btnSaveProfile').addEventListener('click', async () => {
+    const customProfile = readProfileFromForm();
+    const hasAnyValue = Object.values(customProfile).some(Boolean);
+    const useCustomCheckbox = document.getElementById('useCustomProfile');
+    // On first-time onboarding, automatically enable custom profile if the user entered data
+    if (!state.settings.profileOnboarded && hasAnyValue) {
+      useCustomCheckbox.checked = true;
+    }
+
     const updated = {
-      useCustomProfile: document.getElementById('useCustomProfile').checked,
-      customProfile: {
-        firstName: document.getElementById('profFirstName').value.trim(),
-        lastName: document.getElementById('profLastName').value.trim(),
-        email: document.getElementById('profEmail').value.trim(),
-        phone: document.getElementById('profPhone').value.trim(),
-        city: document.getElementById('profCity').value.trim(),
-        subcity: document.getElementById('profSubcity').value.trim(),
-        woreda: document.getElementById('profWoreda').value.trim(),
-        kebele: document.getElementById('profKebele').value.trim(),
-        company: document.getElementById('profCompany').value.trim(),
-        jobTitle: document.getElementById('profJobTitle').value.trim(),
-        bio: document.getElementById('profBio').value.trim()
-      }
+      profileOnboarded: true,
+      useCustomProfile: useCustomCheckbox.checked,
+      customProfile
     };
     state.settings = await storage.saveSettings(updated);
+    document.getElementById('onboardingBanner')?.classList.add('hidden');
     showToast('Profile saved');
+  });
+
+  document.getElementById('btnClearProfile').addEventListener('click', async () => {
+    const emptyProfile = {};
+    for (const [elId, key] of PROFILE_FIELDS) {
+      const el = document.getElementById(elId);
+      if (el) el.value = '';
+      emptyProfile[key] = '';
+    }
+    document.getElementById('useCustomProfile').checked = false;
+    state.settings = await storage.saveSettings({
+      useCustomProfile: false,
+      customProfile: emptyProfile
+    });
+    showToast('Profile cleared');
+  });
+
+  document.getElementById('btnSkipOnboarding').addEventListener('click', async () => {
+    state.settings = await storage.saveSettings({ profileOnboarded: true });
+    document.getElementById('onboardingBanner')?.classList.add('hidden');
+    showToast('You can add or edit your profile anytime');
   });
 
   document.getElementById('btnSaveGeneral').addEventListener('click', async () => {
@@ -288,6 +338,15 @@
     state = await storage.loadConfig();
     populateGeneralForm(state.settings);
     renderRules();
+
+    const params = new URLSearchParams(window.location.search);
+    const hashTab = window.location.hash.replace(/^#/, '');
+    if (hashTab) {
+      activateTab(hashTab);
+    }
+    if (params.get('onboarding') === '1' || !state.settings.profileOnboarded) {
+      document.getElementById('onboardingBanner')?.classList.remove('hidden');
+    }
   }
 
   init();

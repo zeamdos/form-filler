@@ -7,6 +7,9 @@
   const chkOverwrite = document.getElementById('chkOverwrite');
   const chkSelectsRadios = document.getElementById('chkSelectsRadios');
   const statusBar = document.getElementById('statusBar');
+  const onboardingView = document.getElementById('onboardingView');
+  const mainView = document.getElementById('mainView');
+  const profileSummary = document.getElementById('profileSummary');
 
   const CONTENT_SCRIPTS = [
     'src/shared/defaults.js',
@@ -29,11 +32,36 @@
     }
   }
 
+  function renderProfileSummary(settings) {
+    const prof = settings.customProfile || {};
+    const name = [prof.firstName, prof.middleName, prof.lastName].filter(Boolean).join(' ').trim();
+    const label = name || prof.email || prof.phone || '';
+    if (settings.useCustomProfile && label) {
+      profileSummary.textContent = label;
+    } else if (label) {
+      profileSummary.textContent = `${label} (paused)`;
+    } else {
+      profileSummary.textContent = 'Not set (random data)';
+    }
+  }
+
+  function showOnboarding(show) {
+    onboardingView.classList.toggle('hidden', !show);
+    mainView.classList.toggle('hidden', show);
+  }
+
+  function openProfileEditor(isOnboarding = false) {
+    const suffix = isOnboarding ? '?onboarding=1#profile' : '#profile';
+    chrome.tabs.create({ url: chrome.runtime.getURL(`src/options/options.html${suffix}`) });
+  }
+
   async function init() {
     const { settings } = await storage.loadConfig();
     renderActiveLang(settings.languageMode || 'auto');
     chkOverwrite.checked = Boolean(settings.overwriteExisting);
     chkSelectsRadios.checked = Boolean(settings.fillSelects && settings.fillCheckboxesAndRadios);
+    renderProfileSummary(settings);
+    showOnboarding(!settings.profileOnboarded);
   }
 
   async function runOnActiveTab(payload) {
@@ -110,6 +138,41 @@
 
   document.getElementById('btnClear').addEventListener('click', () => {
     runOnActiveTab({ action: 'CLEAR_ALL' });
+  });
+
+  document.getElementById('onboardingForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const customProfile = {
+      firstName: document.getElementById('obFirstName').value.trim(),
+      lastName: document.getElementById('obLastName').value.trim(),
+      email: document.getElementById('obEmail').value.trim(),
+      phone: document.getElementById('obPhone').value.trim(),
+      city: document.getElementById('obCity').value.trim()
+    };
+    const hasAnyValue = Object.values(customProfile).some(Boolean);
+    const updated = await storage.saveSettings({
+      profileOnboarded: true,
+      useCustomProfile: hasAnyValue,
+      customProfile
+    });
+    renderProfileSummary(updated);
+    showOnboarding(false);
+    setStatus(hasAnyValue ? 'Basic info saved! Ready to fill forms.' : 'Skipped — using random data.');
+  });
+
+  document.getElementById('btnObFullProfile').addEventListener('click', () => {
+    openProfileEditor(true);
+  });
+
+  document.getElementById('btnObSkip').addEventListener('click', async () => {
+    const updated = await storage.saveSettings({ profileOnboarded: true });
+    renderProfileSummary(updated);
+    showOnboarding(false);
+    setStatus('Skipped — you can add your info anytime.');
+  });
+
+  document.getElementById('btnEditProfile').addEventListener('click', () => {
+    openProfileEditor(false);
   });
 
   document.getElementById('btnOptions').addEventListener('click', () => {

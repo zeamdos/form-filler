@@ -255,15 +255,41 @@
     };
   }
 
+  function computeAgeFromBirthDate(birthDateStr) {
+    const match = String(birthDateStr || '').trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (!match) return null;
+    const year = Number(match[1]);
+    const month = Number(match[2]) - 1;
+    const day = Number(match[3]);
+    const now = new Date();
+    let age = now.getFullYear() - year;
+    if (now.getMonth() < month || (now.getMonth() === month && now.getDate() < day)) {
+      age -= 1;
+    }
+    return age > 0 && age < 130 ? String(age) : null;
+  }
+
   function getCustomProfileValue(type, settings) {
     if (!settings?.useCustomProfile || !settings?.customProfile) return null;
     const prof = settings.customProfile;
     if (type === 'fullName') {
-      const joined = [prof.firstName, prof.lastName].filter(Boolean).join(' ').trim();
+      const joined = [prof.firstName, prof.middleName, prof.lastName].filter(Boolean).join(' ').trim();
       return joined || null;
     }
     if (type === 'confirmEmail' && prof.email) return prof.email.trim();
     if (type === 'paragraph' && prof.bio) return prof.bio.trim();
+    if (type === 'address') {
+      if (typeof prof.address === 'string' && prof.address.trim()) return prof.address.trim();
+      const parts = [prof.streetAddress, prof.city, prof.region, prof.country]
+        .map((s) => (typeof s === 'string' ? s.trim() : ''))
+        .filter(Boolean);
+      const uniqueParts = [...new Set(parts)];
+      return uniqueParts.length ? uniqueParts.join(', ') : null;
+    }
+    if (type === 'age') {
+      if (typeof prof.age === 'string' && prof.age.trim()) return prof.age.trim();
+      return computeAgeFromBirthDate(prof.birthDate);
+    }
     const val = prof[type];
     return typeof val === 'string' && val.trim() ? val.trim() : null;
   }
@@ -288,7 +314,7 @@
         return email;
       }
       case 'url':
-        return (detectedLang === 'am' ? dataAm : dataEn).generate('url', settings, persona);
+        return getCustomProfileValue('url', settings) || (detectedLang === 'am' ? dataAm : dataEn).generate('url', settings, persona);
       case 'tel':
         return getCustomProfileValue('phone', settings) || (detectedLang === 'am' ? dataAm : dataEn).generate('phone', settings, persona);
       case 'password': {
@@ -305,6 +331,10 @@
         return generateNumberInRange(fieldMeta.min, fieldMeta.max, fieldMeta.step);
       case 'date': {
         const matched = matchRule(fieldMeta, activeRules);
+        if (matched?.type === 'birthDate') {
+          const profileBirthDate = getCustomProfileValue('birthDate', settings);
+          if (profileBirthDate) return profileBirthDate;
+        }
         return generateDateInRange(fieldMeta.min, fieldMeta.max, matched?.type === 'birthDate');
       }
       case 'datetime-local':
@@ -334,9 +364,9 @@
       } else if (rule.type === 'regex') {
         value = generateFromSimpleRegex(rule.regexPattern);
       } else if (rule.type === 'confirmEmail') {
-        value = contextState.lastEmail || provider.generate('email', settings, activePersona);
+        value = contextState.lastEmail || getCustomProfileValue('confirmEmail', settings) || provider.generate('email', settings, activePersona);
       } else if (rule.type === 'email') {
-        value = provider.generate('email', settings, activePersona);
+        value = getCustomProfileValue('email', settings) || provider.generate('email', settings, activePersona);
         contextState.lastEmail = value;
       } else if (rule.type === 'confirmPassword') {
         value = contextState.lastPassword || settings.defaultPassword || generatePassword(settings.passwordLength);
@@ -344,7 +374,7 @@
         value = settings.defaultPassword || generatePassword(settings.passwordLength);
         contextState.lastPassword = value;
       } else if (rule.type === 'birthDate' || rule.type === 'date') {
-        value = generateDateInRange(fieldMeta.min, fieldMeta.max, rule.type === 'birthDate');
+        value = (rule.type === 'birthDate' && getCustomProfileValue('birthDate', settings)) || generateDateInRange(fieldMeta.min, fieldMeta.max, rule.type === 'birthDate');
       } else if (rule.type === 'ethiopianDate') {
         value = dataAm.generate('ethiopianDate', settings, activePersona);
       } else {

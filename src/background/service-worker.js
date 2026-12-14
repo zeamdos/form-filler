@@ -68,8 +68,13 @@ function createContextMenus() {
   });
 }
 
-chrome.runtime.onInstalled.addListener(() => {
+chrome.runtime.onInstalled.addListener((details) => {
   createContextMenus();
+  if (details?.reason === 'install') {
+    chrome.tabs.create({
+      url: chrome.runtime.getURL('src/options/options.html?onboarding=1#profile')
+    });
+  }
 });
 
 chrome.runtime.onStartup.addListener(() => {

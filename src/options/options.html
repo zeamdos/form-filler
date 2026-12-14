@@ -140,12 +140,23 @@
 
       <!-- My Profile -->
       <section id="tab-profile" class="tab-panel">
+        <div id="onboardingBanner" class="onboarding-banner hidden">
+          <div>
+            <strong>Welcome to Bilingual Form Filler!</strong>
+            <p>Add your basic information below once so forms fill with your real details. You can edit or turn this off anytime.</p>
+          </div>
+          <button type="button" id="btnSkipOnboarding" class="btn btn-secondary">Skip for now</button>
+        </div>
+
         <div class="panel-header">
           <div>
-            <h2>My Profile (Optional)</h2>
-            <p>Use your own saved info for matching fields, or leave off for random fake data.</p>
+            <h2>My Basic Info &amp; Profile</h2>
+            <p>Save your own info for matching fields. Blank fields fall back to smart random data, and you can edit this anytime.</p>
           </div>
-          <button type="button" id="btnSaveProfile" class="btn btn-primary">Save Profile</button>
+          <div class="header-actions">
+            <button type="button" id="btnClearProfile" class="btn btn-secondary">Clear</button>
+            <button type="button" id="btnSaveProfile" class="btn btn-primary">Save Profile</button>
+          </div>
         </div>
 
         <div class="card toggles-list">
@@ -158,18 +169,42 @@
           </label>
         </div>
 
-        <div class="card grid-2">
-          <div class="field"><label for="profFirstName">First Name</label><input type="text" id="profFirstName" /></div>
-          <div class="field"><label for="profLastName">Last Name</label><input type="text" id="profLastName" /></div>
-          <div class="field"><label for="profEmail">Email</label><input type="email" id="profEmail" /></div>
-          <div class="field"><label for="profPhone">Phone</label><input type="tel" id="profPhone" /></div>
-          <div class="field"><label for="profCity">City</label><input type="text" id="profCity" /></div>
-          <div class="field"><label for="profSubcity">Subcity</label><input type="text" id="profSubcity" /></div>
-          <div class="field"><label for="profWoreda">Woreda</label><input type="text" id="profWoreda" /></div>
-          <div class="field"><label for="profKebele">Kebele</label><input type="text" id="profKebele" /></div>
-          <div class="field"><label for="profCompany">Company</label><input type="text" id="profCompany" /></div>
-          <div class="field"><label for="profJobTitle">Job Title</label><input type="text" id="profJobTitle" /></div>
-          <div class="field" style="grid-column: 1 / -1;"><label for="profBio">Bio / Default Answer</label><input type="text" id="profBio" /></div>
+        <div class="card">
+          <h3 class="card-title">Personal Information</h3>
+          <div class="grid-2">
+            <div class="field"><label for="profFirstName">First Name</label><input type="text" id="profFirstName" placeholder="e.g., Abebe" /></div>
+            <div class="field"><label for="profMiddleName">Middle / Father Name</label><input type="text" id="profMiddleName" placeholder="e.g., Kebede" /></div>
+            <div class="field"><label for="profLastName">Last / Grandfather Name</label><input type="text" id="profLastName" placeholder="e.g., Tadesse" /></div>
+            <div class="field"><label for="profEmail">Email</label><input type="email" id="profEmail" placeholder="you@example.com" /></div>
+            <div class="field"><label for="profPhone">Phone</label><input type="tel" id="profPhone" placeholder="0911234567" /></div>
+            <div class="field"><label for="profBirthDate">Birth Date</label><input type="date" id="profBirthDate" /></div>
+            <div class="field"><label for="profNationalId">National ID / FAN</label><input type="text" id="profNationalId" placeholder="Optional" /></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3 class="card-title">Address &amp; Location</h3>
+          <div class="grid-2">
+            <div class="field"><label for="profCountry">Country</label><input type="text" id="profCountry" placeholder="e.g., Ethiopia" /></div>
+            <div class="field"><label for="profRegion">Region / State</label><input type="text" id="profRegion" placeholder="e.g., Addis Ababa" /></div>
+            <div class="field"><label for="profCity">City</label><input type="text" id="profCity" placeholder="e.g., Addis Ababa" /></div>
+            <div class="field"><label for="profSubcity">Subcity (ክፍለ ከተማ)</label><input type="text" id="profSubcity" placeholder="e.g., Bole" /></div>
+            <div class="field"><label for="profWoreda">Woreda (ወረዳ)</label><input type="text" id="profWoreda" placeholder="e.g., 03" /></div>
+            <div class="field"><label for="profKebele">Kebele (ቀበሌ)</label><input type="text" id="profKebele" placeholder="e.g., 12" /></div>
+            <div class="field"><label for="profStreetAddress">Street Address</label><input type="text" id="profStreetAddress" placeholder="e.g., Cameroon St" /></div>
+            <div class="field"><label for="profZipCode">Postal / ZIP Code</label><input type="text" id="profZipCode" placeholder="e.g., 1000" /></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3 class="card-title">Work &amp; Online</h3>
+          <div class="grid-2">
+            <div class="field"><label for="profCompany">Company / Organization</label><input type="text" id="profCompany" /></div>
+            <div class="field"><label for="profJobTitle">Job Title</label><input type="text" id="profJobTitle" /></div>
+            <div class="field"><label for="profUsername">Username</label><input type="text" id="profUsername" /></div>
+            <div class="field"><label for="profUrl">Website / Portfolio URL</label><input type="url" id="profUrl" placeholder="https://..." /></div>
+            <div class="field" style="grid-column: 1 / -1;"><label for="profBio">Bio / Default Answer</label><input type="text" id="profBio" placeholder="Short bio or default answer for textareas" /></div>
+          </div>
         </div>
       </section>
 

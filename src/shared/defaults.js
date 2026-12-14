@@ -16,18 +16,28 @@
     fillCheckboxesAndRadios: true,
     fillSelects: true,
     fillCustomComboboxes: true,
+    profileOnboarded: false,
     useCustomProfile: false,
     customProfile: {
       firstName: '',
+      middleName: '',
       lastName: '',
       email: '',
       phone: '',
+      birthDate: '',
+      nationalId: '',
+      country: '',
+      region: '',
       city: '',
       subcity: '',
       woreda: '',
       kebele: '',
+      streetAddress: '',
+      zipCode: '',
       company: '',
       jobTitle: '',
+      username: '',
+      url: '',
       bio: ''
     }
   };
@@ -181,6 +191,14 @@
       language: 'auto'
     },
     {
+      id: 'rule-national-id',
+      name: 'National ID / FAN',
+      type: 'nationalId',
+      matchers: ['nationalid', 'fayda', 'fan', 'idnumber', 'tin', 'ssn', 'passport', 'መታወቂያ', 'የመታወቂያቁጥር', 'ፋይዳ'],
+      enabled: true,
+      language: 'auto'
+    },
+    {
       id: 'rule-country',
       name: 'Country',
       type: 'country',
@@ -217,14 +235,6 @@
       name: 'Job Title / Position',
       type: 'jobTitle',
       matchers: ['jobtitle', 'position', 'role', 'occupation', 'designation', 'profession', 'የሥራመደብ', 'የስራመደብ', 'ሙያ', 'ኃላፊነት'],
-      enabled: true,
-      language: 'auto'
-    },
-    {
-      id: 'rule-national-id',
-      name: 'National ID / FAN',
-      type: 'nationalId',
-      matchers: ['nationalid', 'fayda', 'fan', 'idnumber', 'tin', 'ssn', 'passport', 'መታወቂያ', 'የመታወቂያቁጥር', 'ፋይዳ'],
       enabled: true,
       language: 'auto'
     },

@@ -276,3 +276,79 @@ test('question-intent rules and custom user profile work in both English and Amh
     'nardos@example.com'
   );
 });
+
+test('extended custom profile fields, text email, address, url, and birthDate work and can be updated', () => {
+  assert.equal(DEFAULT_SETTINGS.profileOnboarded, false);
+
+  const settings = {
+    ...DEFAULT_SETTINGS,
+    profileOnboarded: true,
+    useCustomProfile: true,
+    customProfile: {
+      ...DEFAULT_SETTINGS.customProfile,
+      firstName: 'Abebe',
+      middleName: 'Kebede',
+      lastName: 'Tadesse',
+      email: 'abebe@example.et',
+      phone: '0911223344',
+      birthDate: '1995-05-15',
+      country: 'Ethiopia',
+      region: 'Addis Ababa',
+      city: 'Addis Ababa',
+      streetAddress: 'Bole Medhanialem',
+      zipCode: '1000',
+      username: 'abebe_k',
+      url: 'https://abebe.example.et',
+      nationalId: 'FAN-998877'
+    }
+  };
+
+  assert.equal(
+    matcher.generateValueForField({ tagName: 'input', type: 'text', name: 'fullName' }, 'en', settings, DEFAULT_RULES, {}),
+    'Abebe Kebede Tadesse'
+  );
+  assert.equal(
+    matcher.generateValueForField({ tagName: 'input', type: 'text', name: 'email' }, 'en', settings, DEFAULT_RULES, {}),
+    'abebe@example.et'
+  );
+  assert.equal(
+    matcher.generateValueForField({ tagName: 'input', type: 'text', name: 'confirmEmail' }, 'en', settings, DEFAULT_RULES, {}),
+    'abebe@example.et'
+  );
+  assert.equal(
+    matcher.generateValueForField({ tagName: 'input', type: 'url', name: 'website' }, 'en', settings, DEFAULT_RULES, {}),
+    'https://abebe.example.et'
+  );
+  assert.equal(
+    matcher.generateValueForField({ tagName: 'input', type: 'date', name: 'dob', label: 'Birth Date' }, 'en', settings, DEFAULT_RULES, {}),
+    '1995-05-15'
+  );
+  assert.equal(
+    matcher.generateValueForField({ tagName: 'input', type: 'text', name: 'nationalId' }, 'en', settings, DEFAULT_RULES, {}),
+    'FAN-998877'
+  );
+  assert.equal(
+    matcher.generateValueForField({ tagName: 'input', type: 'text', name: 'address' }, 'en', settings, DEFAULT_RULES, {}),
+    'Bole Medhanialem, Addis Ababa, Ethiopia'
+  );
+
+  // Simulate editing the profile anytime
+  const edited = {
+    ...settings,
+    customProfile: {
+      ...settings.customProfile,
+      firstName: 'Hanna',
+      middleName: '',
+      lastName: 'Bekele',
+      city: 'Hawassa'
+    }
+  };
+  assert.equal(
+    matcher.generateValueForField({ tagName: 'input', type: 'text', name: 'fullName' }, 'en', edited, DEFAULT_RULES, {}),
+    'Hanna Bekele'
+  );
+  assert.equal(
+    matcher.generateValueForField({ tagName: 'input', type: 'text', name: 'city' }, 'en', edited, DEFAULT_RULES, {}),
+    'Hawassa'
+  );
+});

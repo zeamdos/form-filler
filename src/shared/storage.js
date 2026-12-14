@@ -45,9 +45,14 @@
       storageGet(chrome.storage.local, [STORAGE_KEYS.RULES])
     ]);
 
+    const savedSettings = syncRes[STORAGE_KEYS.SETTINGS] || {};
     const settings = {
       ...defaults.settings,
-      ...(syncRes[STORAGE_KEYS.SETTINGS] || {})
+      ...savedSettings,
+      customProfile: {
+        ...(defaults.settings.customProfile || {}),
+        ...(savedSettings.customProfile || {})
+      }
     };
 
     let rules = defaults.rules;
@@ -64,7 +69,16 @@
 
   async function saveSettings(partialSettings) {
     const current = await loadConfig();
-    const updated = { ...current.settings, ...partialSettings };
+    const updated = {
+      ...current.settings,
+      ...partialSettings,
+      customProfile: partialSettings.customProfile
+        ? {
+            ...(current.settings.customProfile || {}),
+            ...partialSettings.customProfile
+          }
+        : current.settings.customProfile
+    };
     if (typeof chrome === 'undefined' || !chrome.storage) return updated;
 
     await storageSet(chrome.storage.sync, { [STORAGE_KEYS.SETTINGS]: updated });
