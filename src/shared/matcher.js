@@ -87,56 +87,59 @@
       return { type: AUTOCOMPLETE_MAP[autocomplete], language: 'auto', source: 'autocomplete' };
     }
 
-    const rawCandidates = [
+    const primaryRaw = [
       fieldMeta.label,
       fieldMeta.placeholder,
       fieldMeta.ariaLabel,
       fieldMeta.nearbyText,
       fieldMeta.name,
       fieldMeta.id,
-      fieldMeta.title,
-      fieldMeta.className
+      fieldMeta.title
     ].filter(Boolean);
 
-    const normalizedCandidates = rawCandidates.map(normalizeToken).filter(Boolean);
+    const secondaryRaw = [fieldMeta.className].filter(Boolean);
 
-    for (const rule of rules || []) {
-      if (!rule || rule.enabled === false) continue;
-      const matchers = Array.isArray(rule.matchers) ? rule.matchers : [];
+    function findMatchingRule(rawList) {
+      const normalizedCandidates = rawList.map(normalizeToken).filter(Boolean);
+      for (const rule of rules || []) {
+        if (!rule || rule.enabled === false) continue;
+        const matchers = Array.isArray(rule.matchers) ? rule.matchers : [];
 
-      for (const m of matchers) {
-        if (!m) continue;
-        // Regex matcher: /pattern/flags
-        if (m.startsWith('/') && m.lastIndexOf('/') > 0) {
-          const lastSlash = m.lastIndexOf('/');
-          const body = m.slice(1, lastSlash);
-          const flags = m.slice(lastSlash + 1) || 'i';
-          try {
-            const re = new RegExp(body, flags);
-            if (rawCandidates.some((c) => re.test(c))) {
+        for (const m of matchers) {
+          if (!m) continue;
+          // Regex matcher: /pattern/flags
+          if (m.startsWith('/') && m.lastIndexOf('/') > 0) {
+            const lastSlash = m.lastIndexOf('/');
+            const body = m.slice(1, lastSlash);
+            const flags = m.slice(lastSlash + 1) || 'i';
+            try {
+              const re = new RegExp(body, flags);
+              if (rawList.some((c) => re.test(c))) {
+                return rule;
+              }
+            } catch (_) {
+              // Skip invalid regex
+            }
+            continue;
+          }
+
+          const normMatcher = normalizeToken(m);
+          if (!normMatcher) continue;
+
+          // Avoid overly aggressive single-char match unless exact token match
+          if (normMatcher.length <= 2) {
+            if (normalizedCandidates.some((c) => c === normMatcher)) {
               return rule;
             }
-          } catch (_) {
-            // Skip invalid regex
-          }
-          continue;
-        }
-
-        const normMatcher = normalizeToken(m);
-        if (!normMatcher) continue;
-
-        // Avoid overly aggressive single-char match unless exact token match
-        if (normMatcher.length <= 2) {
-          if (normalizedCandidates.some((c) => c === normMatcher)) {
+          } else if (normalizedCandidates.some((c) => c.includes(normMatcher))) {
             return rule;
           }
-        } else if (normalizedCandidates.some((c) => c.includes(normMatcher))) {
-          return rule;
         }
       }
+      return null;
     }
 
-    return null;
+    return findMatchingRule(primaryRaw) || findMatchingRule(secondaryRaw);
   }
 
   function generatePassword(length = 12) {
@@ -229,18 +232,49 @@
     return out;
   }
 
+  function matchesDomainPattern(hostname, pattern) {
+    if (!hostname || !pattern) return false;
+    const host = hostname.toLowerCase().trim();
+    const entry = String(pattern || '').toLowerCase().trim();
+    if (!entry) return false;
+    if (entry.startsWith('*.') && !entry.slice(2).includes('*')) {
+      const suffix = entry.slice(2);
+      return host === suffix || host.endsWith('.' + suffix);
+    }
+    if (entry.includes('*')) {
+      const regexStr = '^' + entry.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*') + '$';
+      try {
+        return new RegExp(regexStr, 'i').test(host);
+      } catch (_) {
+        return false;
+      }
+    }
+    return host === entry || host.endsWith('.' + entry);
+  }
+
   function isDomainIgnored(hostname, ignoredDomains) {
     if (!hostname || !Array.isArray(ignoredDomains) || ignoredDomains.length === 0) return false;
-    const host = hostname.toLowerCase().trim();
-    return ignoredDomains.some((raw) => {
-      const entry = String(raw || '').toLowerCase().trim();
-      if (!entry) return false;
-      if (entry.startsWith('*.')) {
-        const suffix = entry.slice(2);
-        return host === suffix || host.endsWith('.' + suffix);
+    return ignoredDomains.some((raw) => matchesDomainPattern(hostname, raw));
+  }
+
+  const SENSITIVE_FIELD_RE = /(card.?num|credit.?card|debit.?card|cvv|cvc|security.?code|pin.?code|routing|iban|swift|bank.?account|ssn|social.?security|passport|secret|token|otp|verification.?code)/i;
+
+  function isSensitiveContext(hostname, fieldsMeta = [], settings = {}) {
+    const localDomains = Array.isArray(settings.localOnlyDomains) ? settings.localOnlyDomains : [];
+    if (hostname && localDomains.some((pat) => matchesDomainPattern(hostname, pat))) {
+      return { isSensitive: true, reason: 'local-only-domain' };
+    }
+    for (const f of fieldsMeta) {
+      if (!f) continue;
+      if ((f.type || '').toLowerCase() === 'password') {
+        return { isSensitive: true, reason: 'password-field' };
       }
-      return host === entry;
-    });
+      const combined = `${f.name || ''} ${f.id || ''} ${f.label || ''} ${f.placeholder || ''} ${f.autocomplete || ''}`;
+      if (SENSITIVE_FIELD_RE.test(combined)) {
+        return { isSensitive: true, reason: 'sensitive-field' };
+      }
+    }
+    return { isSensitive: false, reason: 'ok' };
   }
 
   function createFillContext(settings = {}) {
@@ -290,11 +324,74 @@
       if (typeof prof.age === 'string' && prof.age.trim()) return prof.age.trim();
       return computeAgeFromBirthDate(prof.birthDate);
     }
+    if (type === 'username') {
+      if (typeof prof.username === 'string' && prof.username.trim()) return prof.username.trim();
+      if (typeof prof.email === 'string' && prof.email.includes('@')) {
+        return prof.email.split('@')[0].trim();
+      }
+      const nameSlug = [prof.firstName, prof.lastName]
+        .filter(Boolean)
+        .join('.')
+        .toLowerCase()
+        .replace(/[^a-z0-9._]/g, '');
+      return nameSlug || null;
+    }
     const val = prof[type];
     return typeof val === 'string' && val.trim() ? val.trim() : null;
   }
 
-  function generateValueForField(fieldMeta, detectedLang, settings = {}, rules = [], contextState = {}) {
+  function getQuestionKey(fieldMeta) {
+    const raw = fieldMeta?.label || fieldMeta?.nearbyText || fieldMeta?.placeholder || fieldMeta?.ariaLabel || fieldMeta?.name || fieldMeta?.id || '';
+    return normalizeToken(raw);
+  }
+
+  function getSavedAnswer(fieldMeta, settings) {
+    const saved = settings?.savedAnswers;
+    if (!saved || typeof saved !== 'object') return null;
+    const candidates = [
+      fieldMeta?.label,
+      fieldMeta?.nearbyText,
+      fieldMeta?.placeholder,
+      fieldMeta?.ariaLabel,
+      fieldMeta?.name,
+      fieldMeta?.id
+    ].filter(Boolean);
+    for (const c of candidates) {
+      const key = normalizeToken(c);
+      if (key && typeof saved[key] === 'string' && saved[key].trim()) {
+        return saved[key].trim();
+      }
+    }
+    return null;
+  }
+
+  function extractQuickChoices(questionText, lang = 'en') {
+    const text = String(questionText || '').replace(/\*/g, '').replace(/\s+/g, ' ').trim();
+    if (!text) return [];
+
+    // Pattern 1: "... A or B?" / "... A / B?" / "... A ወይስ B?"
+    const orMatch = text.match(/(?:are you(?: a| an)?|do you prefer|choose|select|between)?\s*([^?.,:;]+?)\s+(?:or|ወይስ)\s+([^?.,:;]+)\??$/i);
+    if (orMatch) {
+      const a = orMatch[1].replace(/^(are you|is it|choose|select|a|an)\s+/i, '').trim();
+      const b = orMatch[2].replace(/^(a|an)\s+/i, '').trim();
+      if (a && b && a.length <= 40 && b.length <= 40 && a.toLowerCase() !== b.toLowerCase()) {
+        const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+        return [cap(a), cap(b)];
+      }
+    }
+
+    // Pattern 2: Yes / No questions
+    if (/^(are you|do you|have you|can you|will you|did you|would you|is there|is this|is it)\b/i.test(text)) {
+      return lang === 'am' ? ['አዎ', 'አይ'] : ['Yes', 'No'];
+    }
+    if (/(ነዎት|አለዎት|ይችላሉ|ትፈልጋለህ|ትፈልጊያለሽ)\??$/.test(text)) {
+      return ['አዎ', 'አይ'];
+    }
+
+    return [];
+  }
+
+  function generateValueForField(fieldMeta, detectedLang, settings = {}, rules = [], contextState = {}, aiHint = null) {
     const { dataEn, dataAm, defaults } = getDeps();
     const activeRules = rules && rules.length ? rules : defaults.DEFAULT_RULES;
     const inputType = (fieldMeta.type || 'text').toLowerCase();
@@ -352,7 +449,10 @@
     }
 
     // 2. Match custom/default rules for text, search, textarea, contenteditable
-    const rule = matchRule(fieldMeta, activeRules);
+    const matchedRule = matchRule(fieldMeta, activeRules);
+    const rule = matchedRule || (aiHint?.fieldType && aiHint.fieldType !== 'unknown'
+      ? { id: 'ai-inferred', type: aiHint.fieldType, language: 'auto', matchers: [] }
+      : null);
     const effectiveLang = rule?.language && rule.language !== 'auto' ? rule.language : detectedLang;
     const provider = effectiveLang === 'am' ? dataAm : dataEn;
     const activePersona = contextState?.personas?.[effectiveLang] || persona;
@@ -380,12 +480,19 @@
       } else {
         value = getCustomProfileValue(rule.type, settings) || provider.generate(rule.type, settings, activePersona);
       }
-    } else if (fieldMeta.pattern) {
-      value = generateFromSimpleRegex(fieldMeta.pattern);
-    } else if (tagName === 'textarea' || fieldMeta.isContentEditable) {
-      value = provider.generate('paragraph', settings, activePersona);
     } else {
-      value = provider.generate('sentence', settings, activePersona);
+      const savedAns = getSavedAnswer(fieldMeta, settings);
+      if (savedAns) {
+        value = savedAns;
+      } else if (aiHint?.suggestedAnswer) {
+        value = aiHint.suggestedAnswer;
+      } else if (fieldMeta.pattern) {
+        value = generateFromSimpleRegex(fieldMeta.pattern);
+      } else if (tagName === 'textarea' || fieldMeta.isContentEditable) {
+        value = provider.generate('paragraph', settings, activePersona);
+      } else {
+        value = provider.generate('sentence', settings, activePersona);
+      }
     }
 
     // 3. Respect HTML5 pattern attribute if value doesn't already match it
@@ -404,8 +511,13 @@
 
   ns.matcher = {
     normalizeToken,
+    getQuestionKey,
+    getSavedAnswer,
+    extractQuickChoices,
     isIgnoredField,
+    matchesDomainPattern,
     isDomainIgnored,
+    isSensitiveContext,
     createFillContext,
     matchRule,
     generatePassword,

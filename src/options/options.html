@@ -20,6 +20,7 @@
       <nav class="nav">
         <button type="button" class="nav-btn active" data-tab="general">General Settings</button>
         <button type="button" class="nav-btn" data-tab="profile">My Profile</button>
+        <button type="button" class="nav-btn" data-tab="ai">AI &amp; Privacy</button>
         <button type="button" class="nav-btn" data-tab="rules">Custom Field Rules</button>
         <button type="button" class="nav-btn" data-tab="backup">Backup &amp; Reset</button>
       </nav>
@@ -135,6 +136,13 @@
             </div>
             <input type="checkbox" id="showToast" />
           </label>
+          <label class="switch-row">
+            <div>
+              <strong>Ask me in a popup when a field is unknown</strong>
+              <span>Prompts you with quick choices &amp; remembers your answer for next time</span>
+            </div>
+            <input type="checkbox" id="askForUnknownFields" />
+          </label>
         </div>
       </section>
 
@@ -204,6 +212,76 @@
             <div class="field"><label for="profUsername">Username</label><input type="text" id="profUsername" /></div>
             <div class="field"><label for="profUrl">Website / Portfolio URL</label><input type="url" id="profUrl" placeholder="https://..." /></div>
             <div class="field" style="grid-column: 1 / -1;"><label for="profBio">Bio / Default Answer</label><input type="text" id="profBio" placeholder="Short bio or default answer for textareas" /></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3 class="card-title">Saved Question Answers (From Quick-Question Popups)</h3>
+          <div id="savedAnswersList" class="rules-list"></div>
+        </div>
+      </section>
+
+      <!-- AI & Privacy -->
+      <section id="tab-ai" class="tab-panel">
+        <div class="panel-header">
+          <div>
+            <h2>AI &amp; Privacy</h2>
+            <p>Local ML always runs first offline. Sensitive sites (banks, gov, passwords) never use Cloud AI.</p>
+          </div>
+          <button type="button" id="btnSaveAI" class="btn btn-primary">Save AI Settings</button>
+        </div>
+
+        <div class="card grid-2">
+          <div class="field">
+            <label for="aiMode">Detection Mode</label>
+            <select id="aiMode">
+              <option value="hybrid">Hybrid (Local ML + Cloud AI on non-sensitive sites)</option>
+              <option value="local">Local ML Only (100% Offline, No API calls)</option>
+            </select>
+          </div>
+
+          <div class="field">
+            <label for="aiProvider">Cloud AI Provider (for ambiguous/weird fields)</label>
+            <select id="aiProvider">
+              <option value="gemini">Google Gemini</option>
+              <option value="openai">OpenAI</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3 class="card-title">Google Gemini</h3>
+          <div class="grid-2">
+            <div class="field">
+              <label for="geminiApiKey">Gemini API Key</label>
+              <input type="password" id="geminiApiKey" placeholder="AIza..." autocomplete="off" />
+            </div>
+            <div class="field">
+              <label for="geminiModel">Gemini Model</label>
+              <input type="text" id="geminiModel" placeholder="gemini-2.5-flash" />
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3 class="card-title">OpenAI</h3>
+          <div class="grid-2">
+            <div class="field">
+              <label for="openaiApiKey">OpenAI API Key</label>
+              <input type="password" id="openaiApiKey" placeholder="sk-..." autocomplete="off" />
+            </div>
+            <div class="field">
+              <label for="openaiModel">OpenAI Model</label>
+              <input type="text" id="openaiModel" placeholder="gpt-4o-mini" />
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3 class="card-title">Privacy Gate — Local-Only Domains</h3>
+          <div class="field">
+            <label for="localOnlyDomains">Never send labels to Cloud AI on these domains (comma-separated, supports * wildcards)</label>
+            <input type="text" id="localOnlyDomains" placeholder="*.bank.*, *.gov.*, accounts.*, cbe.com.et" />
           </div>
         </div>
       </section>

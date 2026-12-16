@@ -83,24 +83,33 @@
     return [...new Set(parts)].join(' ').trim();
   }
 
+  function isBoilerplateLabel(txt) {
+    return !txt || /^(\*|required|optional|your answer|choose|select)$/i.test(txt.trim());
+  }
+
   function getNearbyQuestionText(el) {
-    const questionContainer = el.closest('[role="listitem"], fieldset, .form-group, .field, tr');
+    const questionContainer = el.closest('[role="listitem"], fieldset, .form-group, .form-field, .input-group, .field, .question, .mb-3, .mb-4, tr, li');
     if (questionContainer) {
-      const heading = questionContainer.querySelector('[role="heading"], legend, h1, h2, h3, h4, label, .question-title');
-      if (heading?.textContent) {
-        return heading.textContent.trim().slice(0, 160);
+      const headings = questionContainer.querySelectorAll('[role="heading"], legend, h1, h2, h3, h4, label, .question-title, .form-label');
+      for (const h of headings) {
+        if (h === el || h.contains(el)) continue;
+        const txt = (h.textContent || '').trim();
+        if (!isBoilerplateLabel(txt) && txt.length <= 160) {
+          return txt;
+        }
       }
       const txt = (questionContainer.innerText || questionContainer.textContent || '').trim();
-      if (txt && txt.length <= 240) return txt;
+      if (!isBoilerplateLabel(txt) && txt.length <= 240) return txt;
     }
 
     // Walk up up to 4 levels (stopping before <form> or <body>) to find nearest label/heading text
     let cur = el.parentElement;
     for (let depth = 0; depth < 4 && cur && cur.tagName !== 'FORM' && cur.tagName !== 'BODY'; depth++) {
-      const candidate = cur.querySelector('label, legend, [role="heading"], h1, h2, h3, h4, p, span');
-      if (candidate && candidate !== el && !candidate.contains(el) && candidate.textContent) {
-        const txt = candidate.textContent.trim();
-        if (txt && txt.length <= 160) return txt;
+      const candidates = cur.querySelectorAll('label, legend, [role="heading"], h1, h2, h3, h4, p, span');
+      for (const candidate of candidates) {
+        if (candidate === el || candidate.contains(el)) continue;
+        const txt = (candidate.textContent || '').trim();
+        if (!isBoilerplateLabel(txt) && txt.length <= 160) return txt;
       }
       cur = cur.parentElement;
     }
@@ -246,7 +255,7 @@
     return false;
   }
 
-  function fillSelectElement(selectEl, settings) {
+  function fillSelectElement(selectEl, settings, meta = null, rules = []) {
     const options = Array.from(selectEl.options || []);
     const valid = options.filter((o) => !isPlaceholderOption(o));
     const pool = valid.length > 0 ? valid : options.filter((o) => !o.disabled);
@@ -257,7 +266,19 @@
       if (current && !isPlaceholderOption(current)) return false;
     }
 
-    const chosen = pool[Math.floor(Math.random() * pool.length)];
+    let chosen = null;
+    if (settings.useCustomProfile && settings.customProfile && meta) {
+      const rule = matcher.matchRule(meta, rules);
+      const profVal = rule?.type ? settings.customProfile[rule.type] : null;
+      if (typeof profVal === 'string' && profVal.trim()) {
+        const needle = profVal.trim().toLowerCase();
+        chosen = pool.find((o) => o.textContent.trim().toLowerCase() === needle || (o.value || '').trim().toLowerCase() === needle)
+          || pool.find((o) => o.textContent.trim().toLowerCase().includes(needle));
+      }
+    }
+    if (!chosen) {
+      chosen = pool[Math.floor(Math.random() * pool.length)];
+    }
     setNativeValue(selectEl, chosen.value);
     chosen.selected = true;
     dispatchFrameworkEvents(selectEl, settings.triggerEvents);
@@ -304,6 +325,29 @@
     };
   }
 
+  async function requestBatchAIClassification(fieldsPayload) {
+    if (!fieldsPayload.length || typeof chrome === 'undefined' || !chrome.runtime?.sendMessage) {
+      return new Map();
+    }
+    try {
+      const res = await chrome.runtime.sendMessage({
+        action: 'AI_CLASSIFY_FIELDS',
+        fields: fieldsPayload
+      });
+      const map = new Map();
+      if (res?.ok && Array.isArray(res.results)) {
+        for (const item of res.results) {
+          if (typeof item.index === 'number') {
+            map.set(item.index, item);
+          }
+        }
+      }
+      return map;
+    } catch (_) {
+      return new Map();
+    }
+  }
+
   async function fillContainer(container, overrideLang = null) {
     const { settings, rules } = await getStoredConfig();
     if (matcher.isDomainIgnored?.(window.location.hostname, settings.ignoredDomains)) {
@@ -318,12 +362,15 @@
     const pageCache = buildPageCache();
     const contextState = matcher.createFillContext ? matcher.createFillContext(settings) : { lastPassword: '', lastEmail: '' };
     const radioGroups = new Map();
+    const textItems = [];
+    const allMetas = [];
 
     let filledCount = 0;
     const langCounts = { am: 0, en: 0 };
 
     for (const el of elements) {
       const meta = extractFieldMetadata(el);
+      allMetas.push(meta);
       if (matcher.isIgnoredField(meta, settings)) continue;
       if (settings.ignoreHiddenFields && !isElementVisible(el)) continue;
 
@@ -355,7 +402,7 @@
 
       if (meta.tagName === 'select') {
         if (!settings.fillSelects) continue;
-        if (fillSelectElement(el, settings)) {
+        if (fillSelectElement(el, settings, meta, rules)) {
           filledCount++;
         }
         continue;
@@ -363,27 +410,109 @@
 
       if (meta.isContentEditable) {
         if (!settings.overwriteExisting && el.textContent.trim() !== '') continue;
-        const scope = getScopeContext(el, pageCache);
-        const lang = detector.detectLanguage(meta, scope, effectiveMode);
-        const val = matcher.generateValueForField(meta, lang, settings, rules, contextState);
-        el.focus();
-        el.textContent = val;
-        dispatchFrameworkEvents(el, settings.triggerEvents);
-        langCounts[lang]++;
-        filledCount++;
+      } else {
+        if (!settings.overwriteExisting && el.value && el.value.trim() !== '') continue;
+      }
+
+      const scope = getScopeContext(el, pageCache);
+      const det = detector.detectLanguageWithConfidence
+        ? detector.detectLanguageWithConfidence(meta, scope, effectiveMode)
+        : { lang: detector.detectLanguage(meta, scope, effectiveMode), confidence: 0.9, needsAI: false };
+      const matchedRule = matcher.matchRule(meta, rules);
+
+      textItems.push({ el, meta, det, matchedRule, index: textItems.length });
+    }
+
+    // Privacy gate: sensitive domains or sensitive fields stay 100% local-only
+    const sensitive = matcher.isSensitiveContext
+      ? matcher.isSensitiveContext(window.location.hostname, allMetas, settings)
+      : { isSensitive: false };
+    const hasApiKey = settings.aiProvider === 'openai'
+      ? Boolean(settings.openaiApiKey)
+      : Boolean(settings.geminiApiKey);
+    const canUseCloudAI = !sensitive.isSensitive && settings.aiMode === 'hybrid' && hasApiKey;
+
+    let aiMap = new Map();
+    if (canUseCloudAI && textItems.length > 0) {
+      const pending = textItems
+        .filter((item) => item.det.needsAI || !item.matchedRule)
+        .slice(0, 25)
+        .map((item) => ({
+          index: item.index,
+          tagName: item.meta.tagName,
+          type: item.meta.type,
+          name: item.meta.name,
+          label: item.meta.label,
+          placeholder: item.meta.placeholder,
+          nearbyText: item.meta.nearbyText
+        }));
+      if (pending.length > 0) {
+        aiMap = await requestBatchAIClassification(pending);
+      }
+    }
+
+    const unknownItems = [];
+    const SPECIAL_INPUT_TYPES = new Set(['email', 'url', 'tel', 'password', 'number', 'range', 'date', 'datetime-local', 'time', 'month', 'week', 'color']);
+
+    for (const item of textItems) {
+      const aiHint = aiMap.get(item.index) || null;
+      const lang = (effectiveMode === 'auto' && item.det.needsAI && aiHint?.lang)
+        ? aiHint.lang
+        : item.det.lang;
+      const isSpecialType = item.meta.tagName === 'input' && SPECIAL_INPUT_TYPES.has(item.meta.type);
+      const hasSavedAnswer = Boolean(matcher.getSavedAnswer?.(item.meta, settings));
+      const hasKnownType = isSpecialType || Boolean(item.matchedRule) || (aiHint?.fieldType && aiHint.fieldType !== 'unknown') || Boolean(item.meta.pattern) || hasSavedAnswer;
+
+      if (!hasKnownType && settings.askForUnknownFields !== false) {
+        unknownItems.push({ ...item, lang, aiHint });
         continue;
       }
 
-      // Standard input / textarea
-      if (!settings.overwriteExisting && el.value && el.value.trim() !== '') continue;
+      const value = matcher.generateValueForField(item.meta, lang, settings, rules, contextState, aiHint);
 
-      const scope = getScopeContext(el, pageCache);
-      const lang = detector.detectLanguage(meta, scope, effectiveMode);
-      const value = matcher.generateValueForField(meta, lang, settings, rules, contextState);
-
-      applyTextValue(el, value, settings);
+      if (item.meta.isContentEditable) {
+        item.el.focus();
+        item.el.textContent = value;
+        dispatchFrameworkEvents(item.el, settings.triggerEvents);
+      } else {
+        applyTextValue(item.el, value, settings);
+      }
       langCounts[lang]++;
       filledCount++;
+    }
+
+    if (unknownItems.length > 0) {
+      const { answers, remember } = await promptUnknownFieldsModal(unknownItems);
+      const newSavedAnswers = { ...(settings.savedAnswers || {}) };
+      let savedAny = false;
+
+      for (const item of unknownItems) {
+        const userAns = answers.get(item.index);
+        if (typeof userAns === 'string' && userAns.trim() !== '') {
+          const val = userAns.trim();
+          if (item.meta.isContentEditable) {
+            item.el.focus();
+            item.el.textContent = val;
+            dispatchFrameworkEvents(item.el, settings.triggerEvents);
+          } else {
+            applyTextValue(item.el, val, settings);
+          }
+          langCounts[item.lang]++;
+          filledCount++;
+
+          if (remember && matcher.getQuestionKey) {
+            const qKey = matcher.getQuestionKey(item.meta);
+            if (qKey) {
+              newSavedAnswers[qKey] = val;
+              savedAny = true;
+            }
+          }
+        }
+      }
+
+      if (savedAny && storage?.saveSettings) {
+        storage.saveSettings({ savedAnswers: newSavedAnswers }).catch(() => {});
+      }
     }
 
     // Process radio groups
@@ -395,6 +524,34 @@
         setNativeChecked(chosen, true);
         dispatchFrameworkEvents(chosen, settings.triggerEvents);
         filledCount++;
+      }
+    }
+
+    // Process ARIA radiogroups & checkboxes (e.g. Google Forms, MUI, Radix)
+    if (settings.fillCheckboxesAndRadios) {
+      const ariaRadioGroups = Array.from(container.querySelectorAll('[role="radiogroup"]'));
+      for (const rg of ariaRadioGroups) {
+        if (settings.ignoreHiddenFields && !isElementVisible(rg)) continue;
+        const radios = Array.from(rg.querySelectorAll('[role="radio"]')).filter((r) => r.getAttribute('aria-disabled') !== 'true' && (!settings.ignoreHiddenFields || isElementVisible(r)));
+        if (radios.length === 0) continue;
+        const already = radios.some((r) => r.getAttribute('aria-checked') === 'true');
+        if (!settings.overwriteExisting && already) continue;
+        const chosen = radios[Math.floor(Math.random() * radios.length)];
+        if (chosen) {
+          chosen.click();
+          filledCount++;
+        }
+      }
+
+      const ariaCheckboxes = Array.from(container.querySelectorAll('[role="checkbox"]'));
+      for (const cb of ariaCheckboxes) {
+        if (cb.tagName === 'INPUT' || cb.getAttribute('aria-disabled') === 'true') continue;
+        if (settings.ignoreHiddenFields && !isElementVisible(cb)) continue;
+        if (!settings.overwriteExisting && cb.getAttribute('aria-checked') === 'true') continue;
+        if (cb.getAttribute('aria-checked') !== 'true') {
+          cb.click();
+          filledCount++;
+        }
       }
     }
 
@@ -486,6 +643,173 @@
       showToast(`Cleared ${clearedCount} field${clearedCount === 1 ? '' : 's'}`, 'info');
     }
     return { clearedCount };
+  }
+
+  function promptUnknownFieldsModal(unknownItems) {
+    return new Promise((resolve) => {
+      try {
+        const existing = document.getElementById('ff-unknown-prompt-host');
+        if (existing) existing.remove();
+
+        const host = document.createElement('div');
+        host.id = 'ff-unknown-prompt-host';
+        const shadow = host.attachShadow({ mode: 'closed' });
+
+        const rowsHtml = unknownItems
+          .map((item) => {
+            const qText = item.meta.label || item.meta.nearbyText || item.meta.placeholder || item.meta.name || 'Unknown Field';
+            const choices = matcher.extractQuickChoices ? matcher.extractQuickChoices(qText, item.lang) : [];
+            const aiSug = item.aiHint?.suggestedAnswer || '';
+            const chips = [...choices];
+            if (aiSug && !chips.includes(aiSug)) chips.push(aiSug);
+
+            const chipsHtml = chips.length
+              ? `<div class="chips">${chips
+                  .map((c) => `<button type="button" class="chip" data-idx="${item.index}" data-val="${escapeAttr(c)}">${escapeHtml(c)}</button>`)
+                  .join('')}</div>`
+              : '';
+
+            return `
+              <div class="q-row">
+                <label class="q-label">${escapeHtml(qText)}</label>
+                ${chipsHtml}
+                <input type="text" class="q-input" data-idx="${item.index}" placeholder="Type your answer (or click a choice above)..." />
+              </div>
+            `;
+          })
+          .join('');
+
+        shadow.innerHTML = `
+          <style>
+            .backdrop {
+              position: fixed; inset: 0; z-index: 2147483647;
+              background: rgba(0, 0, 0, 0.45);
+              display: flex; align-items: center; justify-content: center;
+              font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+            }
+            .modal {
+              width: 440px; max-width: 92vw; max-height: 82vh;
+              background: #ffffff; color: #111111;
+              border: 1px solid #d4d4d8; border-radius: 10px;
+              box-shadow: 0 12px 32px rgba(0, 0, 0, 0.22);
+              display: flex; flex-direction: column; overflow: hidden;
+            }
+            .head {
+              padding: 14px 16px; border-bottom: 1px solid #e4e4e7;
+              display: flex; align-items: center; justify-content: space-between;
+            }
+            .head h3 { margin: 0; font-size: 15px; font-weight: 700; }
+            .head p { margin: 2px 0 0; font-size: 12px; color: #52525b; }
+            .close-btn {
+              background: none; border: none; font-size: 20px; line-height: 1;
+              cursor: pointer; color: #52525b; padding: 2px 6px;
+            }
+            .body {
+              padding: 14px 16px; overflow-y: auto;
+              display: flex; flex-direction: column; gap: 12px;
+            }
+            .q-row { display: flex; flex-direction: column; gap: 6px; }
+            .q-label { font-size: 13px; font-weight: 600; color: #111111; }
+            .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+            .chip {
+              background: #f4f4f5; border: 1px solid #d4d4d8; color: #111111;
+              border-radius: 999px; padding: 4px 10px; font-size: 12px; font-weight: 600;
+              cursor: pointer;
+            }
+            .chip:hover { background: #e4e4e7; }
+            .chip.active { background: #111111; color: #ffffff; border-color: #111111; }
+            .q-input {
+              width: 100%; box-sizing: border-box;
+              border: 1px solid #d4d4d8; border-radius: 6px;
+              padding: 8px 10px; font-size: 13px; outline: none;
+            }
+            .q-input:focus { border-color: #111111; }
+            .foot {
+              padding: 12px 16px; border-top: 1px solid #e4e4e7;
+              background: #fafafa; display: flex; align-items: center; justify-content: space-between; gap: 10px;
+            }
+            .remember { display: flex; align-items: center; gap: 6px; font-size: 12px; color: #52525b; cursor: pointer; }
+            .remember input { accent-color: #111111; }
+            .btns { display: flex; gap: 8px; }
+            .btn {
+              border: 1px solid #d4d4d8; border-radius: 6px; padding: 7px 12px;
+              font-size: 12.5px; font-weight: 600; cursor: pointer; background: #ffffff; color: #111111;
+            }
+            .btn-primary { background: #111111; border-color: #111111; color: #ffffff; }
+          </style>
+          <div class="backdrop">
+            <div class="modal" role="dialog" aria-modal="true">
+              <div class="head">
+                <div>
+                  <h3>Quick Question</h3>
+                  <p>I didn't recognize ${unknownItems.length === 1 ? 'this field' : `these ${unknownItems.length} fields`}. Tell me once and I'll remember it.</p>
+                </div>
+                <button type="button" class="close-btn" id="ffClose">&times;</button>
+              </div>
+              <form id="ffPromptForm">
+                <div class="body">${rowsHtml}</div>
+                <div class="foot">
+                  <label class="remember"><input type="checkbox" id="ffRemember" checked /> Remember for next time</label>
+                  <div class="btns">
+                    <button type="button" class="btn" id="ffSkip">Skip</button>
+                    <button type="submit" class="btn btn-primary">Fill Answers</button>
+                  </div>
+                </div>
+              </form>
+            </div>
+          </div>
+        `;
+
+        document.documentElement.appendChild(host);
+
+        const inputs = Array.from(shadow.querySelectorAll('.q-input'));
+        const chips = Array.from(shadow.querySelectorAll('.chip'));
+
+        for (const chip of chips) {
+          chip.addEventListener('click', () => {
+            const idx = chip.dataset.idx;
+            const targetInput = inputs.find((inp) => inp.dataset.idx === idx);
+            if (targetInput) {
+              targetInput.value = chip.dataset.val || '';
+              chips.filter((c) => c.dataset.idx === idx).forEach((c) => c.classList.remove('active'));
+              chip.classList.add('active');
+            }
+          });
+        }
+
+        const finish = (submit) => {
+          const answers = new Map();
+          if (submit) {
+            for (const inp of inputs) {
+              if (inp.value.trim()) {
+                answers.set(Number(inp.dataset.idx), inp.value.trim());
+              }
+            }
+          }
+          const remember = Boolean(shadow.getElementById('ffRemember')?.checked);
+          host.remove();
+          resolve({ answers, remember });
+        };
+
+        shadow.getElementById('ffPromptForm').addEventListener('submit', (e) => {
+          e.preventDefault();
+          finish(true);
+        });
+        shadow.getElementById('ffSkip').addEventListener('click', () => finish(false));
+        shadow.getElementById('ffClose').addEventListener('click', () => finish(false));
+        if (inputs[0]) inputs[0].focus();
+      } catch (_) {
+        resolve({ answers: new Map(), remember: false });
+      }
+    });
+  }
+
+  function escapeHtml(str) {
+    return String(str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  }
+
+  function escapeAttr(str) {
+    return escapeHtml(str).replace(/"/g, '&quot;');
   }
 
   function showToast(message, variant = 'success') {

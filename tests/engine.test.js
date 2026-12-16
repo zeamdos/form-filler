@@ -4,6 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 
 const { DEFAULT_SETTINGS, DEFAULT_RULES } = require('../src/shared/defaults');
+const localML = require('../src/shared/local-ml');
 const detector = require('../src/shared/detector');
 const matcher = require('../src/shared/matcher');
 
@@ -350,5 +351,107 @@ test('extended custom profile fields, text email, address, url, and birthDate wo
   assert.equal(
     matcher.generateValueForField({ tagName: 'input', type: 'text', name: 'city' }, 'en', edited, DEFAULT_RULES, {}),
     'Hawassa'
+  );
+});
+
+test('localML detects English, Ethiopic Amharic, and Romanized Amharic offline', () => {
+  const enRes = localML.classify('First Name and Email Address');
+  assert.equal(enRes.lang, 'en');
+  assert.ok(enRes.confidence > 0.7);
+
+  const amRes = localML.classify('የመጀመሪያ ስም እና ክፍለ ከተማ');
+  assert.equal(amRes.lang, 'am');
+  assert.ok(amRes.confidence > 0.8);
+
+  const romAmRes = localML.classify('Ye mejemeria sim ena kifle ketema');
+  assert.equal(romAmRes.lang, 'am');
+  assert.ok(romAmRes.confidence > 0.75);
+
+  const detRom = detector.detectLanguageWithConfidence(
+    { label: 'Kifle Ketema / Wereda', placeholder: 'Yeabat sim' },
+    {},
+    'auto'
+  );
+  assert.equal(detRom.lang, 'am');
+
+  const sparse = detector.detectLanguageWithConfidence({ label: 'X1', name: 'q1' }, {}, 'auto');
+  assert.equal(sparse.needsAI, true);
+});
+
+test('privacy gate blocks Cloud AI on banks, gov, password, and card fields, and aiHint fills unknown fields', () => {
+  assert.equal(
+    matcher.isSensitiveContext('portal.cbe.com.et', [{ type: 'text', name: 'user' }], DEFAULT_SETTINGS).isSensitive,
+    true
+  );
+  assert.equal(
+    matcher.isSensitiveContext('my.bank.com', [{ type: 'text', name: 'user' }], DEFAULT_SETTINGS).isSensitive,
+    true
+  );
+  assert.equal(
+    matcher.isSensitiveContext('example.com', [{ type: 'password', name: 'pwd' }], DEFAULT_SETTINGS).isSensitive,
+    true
+  );
+  assert.equal(
+    matcher.isSensitiveContext('example.com', [{ type: 'text', name: 'cvv', label: 'CVV' }], DEFAULT_SETTINGS).isSensitive,
+    true
+  );
+  assert.equal(
+    matcher.isSensitiveContext('forms.example.com', [{ type: 'text', name: 'q1', label: 'Favorite hobby?' }], DEFAULT_SETTINGS).isSensitive,
+    false
+  );
+
+  // AI inferred fieldType uses customProfile when available
+  const profSettings = {
+    ...DEFAULT_SETTINGS,
+    useCustomProfile: true,
+    customProfile: { ...DEFAULT_SETTINGS.customProfile, city: 'Addis Ababa' }
+  };
+  assert.equal(
+    matcher.generateValueForField(
+      { tagName: 'input', type: 'text', name: 'weird_q_1', label: 'Where do you currently reside?' },
+      'en',
+      profSettings,
+      DEFAULT_RULES,
+      {},
+      { lang: 'en', fieldType: 'city', suggestedAnswer: '' }
+    ),
+    'Addis Ababa'
+  );
+
+  // AI suggestedAnswer handles weird/open-ended questions
+  assert.equal(
+    matcher.generateValueForField(
+      { tagName: 'textarea', type: 'textarea', name: 'weird_q_2', label: 'If you were a tree, what tree?' },
+      'en',
+      DEFAULT_SETTINGS,
+      DEFAULT_RULES,
+      {},
+      { lang: 'en', fieldType: 'unknown', suggestedAnswer: 'An oak tree for its resilience.' }
+    ),
+    'An oak tree for its resilience.'
+  );
+});
+
+test('extractQuickChoices and savedAnswers handle unknown questions and remember answers', () => {
+  assert.deepEqual(matcher.extractQuickChoices('Are you a student or employed?', 'en'), ['Student', 'Employed']);
+  assert.deepEqual(matcher.extractQuickChoices('Are you available for full-time work?', 'en'), ['Yes', 'No']);
+  assert.deepEqual(matcher.extractQuickChoices('ተማሪ ነዎት ወይስ ሠራተኛ?', 'am'), ['ተማሪ ነዎት', 'ሠራተኛ']);
+
+  const qKey = matcher.getQuestionKey({ label: 'Are you a student or employed?' });
+  const settingsWithSaved = {
+    ...DEFAULT_SETTINGS,
+    savedAnswers: {
+      [qKey]: 'Student'
+    }
+  };
+  assert.equal(
+    matcher.generateValueForField(
+      { tagName: 'input', type: 'text', label: 'Are you a student or employed?' },
+      'en',
+      settingsWithSaved,
+      DEFAULT_RULES,
+      {}
+    ),
+    'Student'
   );
 });

@@ -6,6 +6,7 @@
   const langButtons = Array.from(document.querySelectorAll('.seg-btn'));
   const chkOverwrite = document.getElementById('chkOverwrite');
   const chkSelectsRadios = document.getElementById('chkSelectsRadios');
+  const chkUseProfile = document.getElementById('chkUseProfile');
   const statusBar = document.getElementById('statusBar');
   const onboardingView = document.getElementById('onboardingView');
   const mainView = document.getElementById('mainView');
@@ -16,6 +17,7 @@
     'src/shared/storage.js',
     'src/shared/data-en.js',
     'src/shared/data-am.js',
+    'src/shared/local-ml.js',
     'src/shared/detector.js',
     'src/shared/matcher.js',
     'src/content/content.js'
@@ -36,10 +38,13 @@
     const prof = settings.customProfile || {};
     const name = [prof.firstName, prof.middleName, prof.lastName].filter(Boolean).join(' ').trim();
     const label = name || prof.email || prof.phone || '';
+    if (chkUseProfile) {
+      chkUseProfile.checked = Boolean(settings.useCustomProfile);
+    }
     if (settings.useCustomProfile && label) {
       profileSummary.textContent = label;
     } else if (label) {
-      profileSummary.textContent = `${label} (paused)`;
+      profileSummary.textContent = `${label} (off)`;
     } else {
       profileSummary.textContent = 'Not set (random data)';
     }
@@ -55,12 +60,24 @@
     chrome.tabs.create({ url: chrome.runtime.getURL(`src/options/options.html${suffix}`) });
   }
 
+  function renderAIBadge(settings) {
+    const badge = document.getElementById('aiBadge');
+    if (!badge) return;
+    const hasKey = settings.aiProvider === 'openai' ? Boolean(settings.openaiApiKey) : Boolean(settings.geminiApiKey);
+    if (settings.aiMode === 'hybrid' && hasKey) {
+      badge.textContent = settings.aiProvider === 'openai' ? 'Hybrid · OpenAI' : 'Hybrid · Gemini';
+    } else {
+      badge.textContent = 'Local ML';
+    }
+  }
+
   async function init() {
     const { settings } = await storage.loadConfig();
     renderActiveLang(settings.languageMode || 'auto');
     chkOverwrite.checked = Boolean(settings.overwriteExisting);
     chkSelectsRadios.checked = Boolean(settings.fillSelects && settings.fillCheckboxesAndRadios);
     renderProfileSummary(settings);
+    renderAIBadge(settings);
     showOnboarding(!settings.profileOnboarded);
   }
 
@@ -122,6 +139,12 @@
   chkSelectsRadios.addEventListener('change', async () => {
     const val = chkSelectsRadios.checked;
     await storage.saveSettings({ fillSelects: val, fillCheckboxesAndRadios: val });
+  });
+
+  chkUseProfile.addEventListener('change', async () => {
+    const updated = await storage.saveSettings({ useCustomProfile: chkUseProfile.checked });
+    renderProfileSummary(updated);
+    setStatus(updated.useCustomProfile ? 'Using your saved info' : 'Using random data');
   });
 
   document.getElementById('btnFillAll').addEventListener('click', () => {

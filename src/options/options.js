@@ -72,6 +72,7 @@
     document.getElementById('fillCheckboxesAndRadios').checked = Boolean(s.fillCheckboxesAndRadios);
     document.getElementById('triggerEvents').checked = Boolean(s.triggerEvents);
     document.getElementById('showToast').checked = Boolean(s.showToast);
+    document.getElementById('askForUnknownFields').checked = s.askForUnknownFields !== false;
 
     const prof = s.customProfile || {};
     document.getElementById('useCustomProfile').checked = Boolean(s.useCustomProfile);
@@ -79,6 +80,14 @@
       const el = document.getElementById(elId);
       if (el) el.value = prof[key] || '';
     }
+
+    document.getElementById('aiMode').value = s.aiMode || 'hybrid';
+    document.getElementById('aiProvider').value = s.aiProvider || 'gemini';
+    document.getElementById('geminiApiKey').value = s.geminiApiKey || '';
+    document.getElementById('geminiModel').value = s.geminiModel || 'gemini-2.5-flash';
+    document.getElementById('openaiApiKey').value = s.openaiApiKey || '';
+    document.getElementById('openaiModel').value = s.openaiModel || 'gpt-4o-mini';
+    document.getElementById('localOnlyDomains').value = (s.localOnlyDomains || []).join(', ');
   }
 
   function readProfileFromForm() {
@@ -94,8 +103,8 @@
     const customProfile = readProfileFromForm();
     const hasAnyValue = Object.values(customProfile).some(Boolean);
     const useCustomCheckbox = document.getElementById('useCustomProfile');
-    // On first-time onboarding, automatically enable custom profile if the user entered data
-    if (!state.settings.profileOnboarded && hasAnyValue) {
+    // Auto-enable custom profile when the user saves profile info while it was off
+    if (!state.settings.useCustomProfile && hasAnyValue) {
       useCustomCheckbox.checked = true;
     }
 
@@ -106,7 +115,7 @@
     };
     state.settings = await storage.saveSettings(updated);
     document.getElementById('onboardingBanner')?.classList.add('hidden');
-    showToast('Profile saved');
+    showToast(updated.useCustomProfile ? 'Profile saved & enabled' : 'Profile saved');
   });
 
   document.getElementById('btnClearProfile').addEventListener('click', async () => {
@@ -130,6 +139,24 @@
     showToast('You can add or edit your profile anytime');
   });
 
+  document.getElementById('btnSaveAI').addEventListener('click', async () => {
+    const updated = {
+      aiMode: document.getElementById('aiMode').value,
+      aiProvider: document.getElementById('aiProvider').value,
+      geminiApiKey: document.getElementById('geminiApiKey').value.trim(),
+      geminiModel: document.getElementById('geminiModel').value.trim() || 'gemini-2.5-flash',
+      openaiApiKey: document.getElementById('openaiApiKey').value.trim(),
+      openaiModel: document.getElementById('openaiModel').value.trim() || 'gpt-4o-mini',
+      localOnlyDomains: document
+        .getElementById('localOnlyDomains')
+        .value.split(',')
+        .map((d) => d.trim().toLowerCase())
+        .filter(Boolean)
+    };
+    state.settings = await storage.saveSettings(updated);
+    showToast('AI & Privacy settings saved');
+  });
+
   document.getElementById('btnSaveGeneral').addEventListener('click', async () => {
     const updated = {
       languageMode: document.getElementById('languageMode').value,
@@ -149,7 +176,8 @@
       fillCustomComboboxes: document.getElementById('fillCustomComboboxes').checked,
       fillCheckboxesAndRadios: document.getElementById('fillCheckboxesAndRadios').checked,
       triggerEvents: document.getElementById('triggerEvents').checked,
-      showToast: document.getElementById('showToast').checked
+      showToast: document.getElementById('showToast').checked,
+      askForUnknownFields: document.getElementById('askForUnknownFields').checked
     };
     state.settings = await storage.saveSettings(updated);
     showToast('Settings saved');
@@ -334,10 +362,63 @@
     showToast('Reset to defaults');
   });
 
+  function renderSavedAnswers() {
+    const container = document.getElementById('savedAnswersList');
+    if (!container) return;
+    const saved = state.settings.savedAnswers || {};
+    const entries = Object.entries(saved);
+    container.innerHTML = '';
+
+    if (entries.length === 0) {
+      const empty = document.createElement('p');
+      empty.style.fontSize = '12.5px';
+      empty.style.color = '#52525b';
+      empty.textContent = 'No saved question answers yet. When you answer an unknown field popup, it appears here so you can edit or remove it anytime.';
+      container.appendChild(empty);
+      return;
+    }
+
+    for (const [key, val] of entries) {
+      const row = document.createElement('div');
+      row.className = 'rule-item';
+
+      const info = document.createElement('div');
+      info.className = 'rule-info';
+      info.innerHTML = `<strong>${escapeHtml(key)}</strong><span class="rule-matchers">${escapeHtml(val)}</span>`;
+
+      const actions = document.createElement('div');
+      actions.className = 'rule-actions';
+
+      const editBtn = makeBtn('Edit', async () => {
+        const next = window.prompt(`Edit saved answer for "${key}":`, val);
+        if (next === null) return;
+        const updatedMap = { ...(state.settings.savedAnswers || {}) };
+        if (next.trim()) updatedMap[key] = next.trim();
+        else delete updatedMap[key];
+        state.settings = await storage.saveSettings({ savedAnswers: updatedMap });
+        renderSavedAnswers();
+        showToast('Saved answer updated');
+      });
+
+      const delBtn = makeBtn('Delete', async () => {
+        const updatedMap = { ...(state.settings.savedAnswers || {}) };
+        delete updatedMap[key];
+        state.settings = await storage.saveSettings({ savedAnswers: updatedMap });
+        renderSavedAnswers();
+        showToast('Saved answer deleted');
+      });
+
+      actions.append(editBtn, delBtn);
+      row.append(info, actions);
+      container.appendChild(row);
+    }
+  }
+
   async function init() {
     state = await storage.loadConfig();
     populateGeneralForm(state.settings);
     renderRules();
+    renderSavedAnswers();
 
     const params = new URLSearchParams(window.location.search);
     const hashTab = window.location.hash.replace(/^#/, '');

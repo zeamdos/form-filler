@@ -16,6 +16,31 @@
     fillCheckboxesAndRadios: true,
     fillSelects: true,
     fillCustomComboboxes: true,
+    askForUnknownFields: true,
+    savedAnswers: {},
+    aiMode: 'hybrid', // 'local' | 'hybrid'
+    aiProvider: 'gemini', // 'gemini' | 'openai'
+    geminiApiKey: '',
+    geminiModel: 'gemini-2.5-flash',
+    openaiApiKey: '',
+    openaiModel: 'gpt-4o-mini',
+    localOnlyDomains: [
+      '*.bank.*',
+      '*.gov.*',
+      '*.mil.*',
+      'accounts.*',
+      'auth.*',
+      'login.*',
+      'signin.*',
+      'cbe.com.et',
+      'combanketh.et',
+      'dashenbanksc.com',
+      'bankofabyssinia.com',
+      'awashbank.com',
+      'telebirr.et',
+      'paypal.com',
+      'stripe.com'
+    ],
     profileOnboarded: false,
     useCustomProfile: false,
     customProfile: {
@@ -74,7 +99,7 @@
       id: 'rule-email',
       name: 'Email Address',
       type: 'email',
-      matchers: ['email', 'emailaddress', 'e-mail', 'usermail', 'contactemail', 'ኢሜይል', 'ኢሜል', 'የኢሜይልአድራሻ'],
+      matchers: ['email', 'emailaddress', 'e-mail', 'usermail', 'contactemail', 'workemail', 'personalemail', 'emailid', 'gmail', 'ኢሜይል', 'ኢሜል', 'የኢሜይልአድራሻ'],
       enabled: true,
       language: 'auto'
     },

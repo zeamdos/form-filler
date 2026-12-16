@@ -30,6 +30,10 @@
     "contextMenus",
     "scripting"
   ],
+  "host_permissions": [
+    "https://generativelanguage.googleapis.com/*",
+    "https://api.openai.com/*"
+  ],
   "commands": {
     "fill-all-forms": {
       "suggested_key": {
@@ -59,6 +63,7 @@
         "src/shared/storage.js",
         "src/shared/data-en.js",
         "src/shared/data-am.js",
+        "src/shared/local-ml.js",
         "src/shared/detector.js",
         "src/shared/matcher.js",
         "src/content/content.js"

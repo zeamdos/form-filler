@@ -16,7 +16,7 @@
           <p class="subtitle">EN &amp; አማርኛ Smart Fill</p>
         </div>
       </div>
-      <span class="badge">v1.0</span>
+      <span id="aiBadge" class="badge" title="AI & Privacy mode">Local ML</span>
     </header>
 
     <!-- First-time Setup View -->
@@ -73,7 +73,10 @@
           <span class="profile-label">My Basic Info</span>
           <span id="profileSummary" class="profile-summary">Using random data</span>
         </div>
-        <button type="button" id="btnEditProfile" class="btn btn-secondary btn-sm">Edit Info</button>
+        <div class="profile-actions">
+          <input type="checkbox" id="chkUseProfile" title="Use my saved info when filling" />
+          <button type="button" id="btnEditProfile" class="btn btn-secondary btn-sm">Edit</button>
+        </div>
       </section>
 
       <section class="toggles">

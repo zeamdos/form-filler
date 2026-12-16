@@ -42,26 +42,51 @@
 
     const [syncRes, localRes] = await Promise.all([
       storageGet(chrome.storage.sync, [STORAGE_KEYS.SETTINGS, STORAGE_KEYS.RULES]),
-      storageGet(chrome.storage.local, [STORAGE_KEYS.RULES])
+      storageGet(chrome.storage.local, [STORAGE_KEYS.SETTINGS, STORAGE_KEYS.RULES])
     ]);
 
-    const savedSettings = syncRes[STORAGE_KEYS.SETTINGS] || {};
+    const syncSaved = syncRes[STORAGE_KEYS.SETTINGS];
+    const localSaved = localRes[STORAGE_KEYS.SETTINGS];
+    let savedSettings = {};
+    if (syncSaved && localSaved) {
+      savedSettings = (localSaved._updatedAt || 0) >= (syncSaved._updatedAt || 0) ? localSaved : syncSaved;
+    } else {
+      savedSettings = localSaved || syncSaved || {};
+    }
     const settings = {
       ...defaults.settings,
       ...savedSettings,
       customProfile: {
         ...(defaults.settings.customProfile || {}),
         ...(savedSettings.customProfile || {})
+      },
+      savedAnswers: {
+        ...(defaults.settings.savedAnswers || {}),
+        ...(savedSettings.savedAnswers || {})
       }
     };
 
     let rules = defaults.rules;
-    if (Array.isArray(localRes[STORAGE_KEYS.RULES]) && localRes[STORAGE_KEYS.RULES].length > 0) {
-      rules = localRes[STORAGE_KEYS.RULES];
-    } else if (Array.isArray(syncRes[STORAGE_KEYS.RULES]) && syncRes[STORAGE_KEYS.RULES].length > 0) {
-      // One-time migration from sync to local to avoid 8KB sync item quota
-      rules = syncRes[STORAGE_KEYS.RULES];
-      storageSet(chrome.storage.local, { [STORAGE_KEYS.RULES]: rules }).catch(() => {});
+    const storedRules = Array.isArray(localRes[STORAGE_KEYS.RULES]) && localRes[STORAGE_KEYS.RULES].length > 0
+      ? localRes[STORAGE_KEYS.RULES]
+      : Array.isArray(syncRes[STORAGE_KEYS.RULES]) && syncRes[STORAGE_KEYS.RULES].length > 0
+        ? syncRes[STORAGE_KEYS.RULES]
+        : null;
+
+    if (storedRules) {
+      // Keep user's rule order/enablement/custom rules while merging any newly added default matchers
+      const defaultById = new Map(defaults.rules.map((r) => [r.id, r]));
+      const seenIds = new Set();
+      rules = storedRules.map((r) => {
+        seenIds.add(r.id);
+        const def = defaultById.get(r.id);
+        if (!def) return r;
+        const mergedMatchers = [...new Set([...(r.matchers || []), ...(def.matchers || [])])];
+        return { ...r, matchers: mergedMatchers };
+      });
+      for (const def of defaults.rules) {
+        if (!seenIds.has(def.id)) rules.push(def);
+      }
     }
 
     return { settings, rules };
@@ -72,16 +97,23 @@
     const updated = {
       ...current.settings,
       ...partialSettings,
+      _updatedAt: Date.now(),
       customProfile: partialSettings.customProfile
         ? {
             ...(current.settings.customProfile || {}),
             ...partialSettings.customProfile
           }
-        : current.settings.customProfile
+        : current.settings.customProfile,
+      savedAnswers: partialSettings.savedAnswers !== undefined
+        ? partialSettings.savedAnswers
+        : current.settings.savedAnswers
     };
     if (typeof chrome === 'undefined' || !chrome.storage) return updated;
 
-    await storageSet(chrome.storage.sync, { [STORAGE_KEYS.SETTINGS]: updated });
+    await Promise.all([
+      storageSet(chrome.storage.local, { [STORAGE_KEYS.SETTINGS]: updated }).catch(() => {}),
+      storageSet(chrome.storage.sync, { [STORAGE_KEYS.SETTINGS]: updated }).catch(() => {})
+    ]);
     return updated;
   }
 

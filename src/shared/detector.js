@@ -48,14 +48,23 @@
     return norm === 'en' || norm.startsWith('en-');
   }
 
+  function getLocalML() {
+    if (root.FFEngine?.localML) return root.FFEngine.localML;
+    if (typeof require === 'function') {
+      try {
+        return require('./local-ml');
+      } catch (_) {}
+    }
+    return null;
+  }
+
   /**
-   * Weighted multi-signal language classifier ('am' | 'en').
-   * Prevents <html lang="en"> or earlier English questions in a mixed form
-   * from overriding an Amharic question (and vice versa).
+   * Weighted multi-signal + local ML language classifier.
+   * Returns { lang: 'am' | 'en', confidence: number, needsAI: boolean, source: string }.
    */
-  function detectLanguage(fieldMeta, scopeContext = {}, mode = 'auto') {
+  function detectLanguageWithConfidence(fieldMeta, scopeContext = {}, mode = 'auto') {
     if (mode === 'am' || mode === 'en') {
-      return mode;
+      return { lang: mode, confidence: 1, needsAI: false, source: 'manual' };
     }
 
     let amScore = 0;
@@ -81,6 +90,17 @@
       amScore += 6;
     } else if (t2.latin >= 3) {
       enScore += 6;
+    }
+
+    // Local ML check on Latin text (catches Romanized Amharic like "Kifle Ketema", "Yeabat Sim")
+    const localML = getLocalML();
+    const combinedVisible = [tier1Text, tier2Text].filter(Boolean).join(' ').trim();
+    let mlResult = null;
+    if (localML && combinedVisible && t1.ethiopic === 0 && t2.ethiopic === 0) {
+      mlResult = localML.classify(combinedVisible);
+      if (mlResult.lang === 'am' && mlResult.confidence >= 0.78) {
+        amScore += 18; // Overrides Latin-script bias when Romanized Amharic is strongly detected
+      }
     }
 
     // Tier 3 (Weight 2): Form-level context (only matters when Tier 1 & 2 are empty, e.g. name="city" with no label)
@@ -109,7 +129,30 @@
       }
     }
 
-    return amScore > enScore ? 'am' : 'en';
+    const lang = amScore > enScore ? 'am' : 'en';
+    const totalScore = amScore + enScore;
+    let confidence = 0.5;
+    if (t1.ethiopic > 0 || t2.ethiopic > 0) {
+      confidence = 0.98;
+    } else if (mlResult && mlResult.lang === lang) {
+      confidence = mlResult.confidence;
+    } else if (totalScore > 0) {
+      confidence = Math.min(0.95, Math.abs(amScore - enScore) / totalScore);
+    }
+
+    // Needs AI escalation if no Ethiopic script and confidence is low or text is very sparse
+    const needsAI = t1.ethiopic === 0 && t2.ethiopic === 0 && (confidence < 0.75 || combinedVisible.length < 3);
+
+    return {
+      lang,
+      confidence: Number(confidence.toFixed(3)),
+      needsAI,
+      source: mlResult ? 'local-ml' : 'heuristic'
+    };
+  }
+
+  function detectLanguage(fieldMeta, scopeContext = {}, mode = 'auto') {
+    return detectLanguageWithConfidence(fieldMeta, scopeContext, mode).lang;
   }
 
   const ns = (root.FFEngine = root.FFEngine || {});
@@ -118,7 +161,8 @@
     stripBoilerplate,
     countEthiopicStats,
     isAmharicLangTag,
-    detectLanguage
+    detectLanguage,
+    detectLanguageWithConfidence
   };
 
   if (typeof module !== 'undefined' && module.exports) {
