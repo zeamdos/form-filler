@@ -148,6 +148,18 @@ kbd {
   flex-shrink: 0;
 }
 
+.profile-switcher-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.profile-switcher-actions {
+  display: flex;
+  gap: 6px;
+}
+
 .onboarding-banner {
   background: #fafafa;
   border: 1px solid #111111;

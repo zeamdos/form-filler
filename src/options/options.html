@@ -167,11 +167,22 @@
           </div>
         </div>
 
-        <div class="card toggles-list">
-          <label class="switch-row">
+        <div class="card profile-switcher-card">
+          <div class="profile-switcher-row">
+            <div class="field" style="flex: 1;">
+              <label for="profileSelect">Active Profile</label>
+              <select id="profileSelect"></select>
+            </div>
+            <div class="profile-switcher-actions">
+              <button type="button" id="btnNewProfile" class="btn btn-secondary">+ New</button>
+              <button type="button" id="btnRenameProfile" class="btn btn-secondary">Rename</button>
+              <button type="button" id="btnDeleteProfile" class="btn btn-danger">Delete</button>
+            </div>
+          </div>
+          <label class="switch-row" style="margin-top: 10px; border-bottom: none;">
             <div>
-              <strong>Use my saved profile when filling forms</strong>
-              <span>Any blank profile field below will still fall back to smart random generation</span>
+              <strong>Use active profile when filling forms</strong>
+              <span>Turn off for Random QA mode. Blank fields will prompt you instead of guessing.</span>
             </div>
             <input type="checkbox" id="useCustomProfile" />
           </label>

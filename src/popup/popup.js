@@ -6,7 +6,7 @@
   const langButtons = Array.from(document.querySelectorAll('.seg-btn'));
   const chkOverwrite = document.getElementById('chkOverwrite');
   const chkSelectsRadios = document.getElementById('chkSelectsRadios');
-  const chkUseProfile = document.getElementById('chkUseProfile');
+  const selProfile = document.getElementById('selProfile');
   const statusBar = document.getElementById('statusBar');
   const onboardingView = document.getElementById('onboardingView');
   const mainView = document.getElementById('mainView');
@@ -36,18 +36,31 @@
   }
 
   function renderProfileSummary(settings) {
+    const profiles = Array.isArray(settings.profiles) ? settings.profiles : [];
+    if (selProfile) {
+      selProfile.innerHTML = '';
+      for (const p of profiles) {
+        const opt = document.createElement('option');
+        opt.value = p.id;
+        opt.textContent = p.name;
+        selProfile.appendChild(opt);
+      }
+      const randOpt = document.createElement('option');
+      randOpt.value = '__random__';
+      randOpt.textContent = 'Random (QA)';
+      selProfile.appendChild(randOpt);
+      selProfile.value = settings.useCustomProfile ? (settings.activeProfileId || profiles[0]?.id || '__random__') : '__random__';
+    }
+
     const prof = settings.customProfile || {};
     const name = [prof.firstName, prof.middleName, prof.lastName].filter(Boolean).join(' ').trim();
     const label = name || prof.email || prof.phone || '';
-    if (chkUseProfile) {
-      chkUseProfile.checked = Boolean(settings.useCustomProfile);
-    }
     if (settings.useCustomProfile && label) {
       profileSummary.textContent = label;
-    } else if (label) {
-      profileSummary.textContent = `${label} (off)`;
+    } else if (settings.useCustomProfile) {
+      profileSummary.textContent = 'Empty (will ask you)';
     } else {
-      profileSummary.textContent = 'Not set (random data)';
+      profileSummary.textContent = 'Random test data';
     }
   }
 
@@ -142,10 +155,18 @@
     await storage.saveSettings({ fillSelects: val, fillCheckboxesAndRadios: val });
   });
 
-  chkUseProfile.addEventListener('change', async () => {
-    const updated = await storage.saveSettings({ useCustomProfile: chkUseProfile.checked });
-    renderProfileSummary(updated);
-    setStatus(updated.useCustomProfile ? 'Using your saved info' : 'Using random data');
+  selProfile.addEventListener('change', async () => {
+    const val = selProfile.value;
+    if (val === '__random__') {
+      const updated = await storage.saveSettings({ useCustomProfile: false });
+      renderProfileSummary(updated);
+      setStatus('Switched to Random (QA) mode');
+    } else {
+      const updated = await storage.saveSettings({ useCustomProfile: true, activeProfileId: val });
+      renderProfileSummary(updated);
+      const name = (updated.profiles || []).find((p) => p.id === val)?.name || 'Profile';
+      setStatus(`Switched to ${name}`);
+    }
   });
 
   document.getElementById('btnFillAll').addEventListener('click', () => {

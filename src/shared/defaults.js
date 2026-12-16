@@ -1,6 +1,30 @@
 (function (root) {
   'use strict';
 
+  const EMPTY_PROFILE_DATA = {
+    firstName: '',
+    middleName: '',
+    lastName: '',
+    email: '',
+    phone: '',
+    birthDate: '',
+    age: '',
+    nationalId: '',
+    country: '',
+    region: '',
+    city: '',
+    subcity: '',
+    woreda: '',
+    kebele: '',
+    streetAddress: '',
+    zipCode: '',
+    company: '',
+    jobTitle: '',
+    username: '',
+    url: '',
+    bio: ''
+  };
+
   const DEFAULT_SETTINGS = {
     languageMode: 'auto', // 'auto' | 'am' | 'en'
     overwriteExisting: true,
@@ -43,29 +67,12 @@
     ],
     profileOnboarded: false,
     useCustomProfile: false,
-    customProfile: {
-      firstName: '',
-      middleName: '',
-      lastName: '',
-      email: '',
-      phone: '',
-      birthDate: '',
-      age: '',
-      nationalId: '',
-      country: '',
-      region: '',
-      city: '',
-      subcity: '',
-      woreda: '',
-      kebele: '',
-      streetAddress: '',
-      zipCode: '',
-      company: '',
-      jobTitle: '',
-      username: '',
-      url: '',
-      bio: ''
-    }
+    activeProfileId: 'personal',
+    profiles: [
+      { id: 'personal', name: 'Personal', data: { ...EMPTY_PROFILE_DATA } },
+      { id: 'work', name: 'Work', data: { ...EMPTY_PROFILE_DATA } }
+    ],
+    customProfile: { ...EMPTY_PROFILE_DATA }
   };
 
   // Ordered from most specific to most generic (Fake Filler priority model).
@@ -355,10 +362,11 @@
   ];
 
   const ns = (root.FFEngine = root.FFEngine || {});
+  ns.EMPTY_PROFILE_DATA = EMPTY_PROFILE_DATA;
   ns.DEFAULT_SETTINGS = DEFAULT_SETTINGS;
   ns.DEFAULT_RULES = DEFAULT_RULES;
 
   if (typeof module !== 'undefined' && module.exports) {
-    module.exports = { DEFAULT_SETTINGS, DEFAULT_RULES };
+    module.exports = { EMPTY_PROFILE_DATA, DEFAULT_SETTINGS, DEFAULT_RULES };
   }
 })(typeof globalThis !== 'undefined' ? globalThis : window);

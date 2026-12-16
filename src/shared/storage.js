@@ -7,9 +7,35 @@
     RULES: 'ff_rules_v1'
   };
 
+  function normalizeProfiles(settings, defaults, hasExplicitProfiles = true) {
+    const emptyData = defaults.settings.customProfile || {};
+    let profiles = hasExplicitProfiles && Array.isArray(settings.profiles) && settings.profiles.length > 0
+      ? settings.profiles.map((p) => ({
+          id: p.id || `prof-${Date.now()}`,
+          name: p.name || 'Profile',
+          data: { ...emptyData, ...(p.data || {}) }
+        }))
+      : [
+          { id: 'personal', name: 'Personal', data: { ...emptyData, ...(settings.customProfile || {}) } },
+          { id: 'work', name: 'Work', data: { ...emptyData } }
+        ];
+
+    const activeId = profiles.some((p) => p.id === settings.activeProfileId)
+      ? settings.activeProfileId
+      : profiles[0].id;
+    const active = profiles.find((p) => p.id === activeId) || profiles[0];
+
+    return {
+      ...settings,
+      profiles,
+      activeProfileId: active.id,
+      customProfile: { ...emptyData, ...(active.data || {}) }
+    };
+  }
+
   function getDefaults() {
     return {
-      settings: { ...(ns.DEFAULT_SETTINGS || {}) },
+      settings: JSON.parse(JSON.stringify(ns.DEFAULT_SETTINGS || {})),
       rules: JSON.parse(JSON.stringify(ns.DEFAULT_RULES || []))
     };
   }
@@ -53,7 +79,7 @@
     } else {
       savedSettings = localSaved || syncSaved || {};
     }
-    const settings = {
+    const settings = normalizeProfiles({
       ...defaults.settings,
       ...savedSettings,
       customProfile: {
@@ -64,7 +90,7 @@
         ...(defaults.settings.savedAnswers || {}),
         ...(savedSettings.savedAnswers || {})
       }
-    };
+    }, defaults, Array.isArray(savedSettings.profiles) && savedSettings.profiles.length > 0);
 
     let rules = defaults.rules;
     const storedRules = Array.isArray(localRes[STORAGE_KEYS.RULES]) && localRes[STORAGE_KEYS.RULES].length > 0
@@ -93,21 +119,34 @@
   }
 
   async function saveSettings(partialSettings) {
+    const defaults = getDefaults();
     const current = await loadConfig();
-    const updated = {
+    const merged = {
       ...current.settings,
       ...partialSettings,
       _updatedAt: Date.now(),
-      customProfile: partialSettings.customProfile
-        ? {
-            ...(current.settings.customProfile || {}),
-            ...partialSettings.customProfile
-          }
-        : current.settings.customProfile,
       savedAnswers: partialSettings.savedAnswers !== undefined
         ? partialSettings.savedAnswers
         : current.settings.savedAnswers
     };
+
+    // Keep active profile's data and customProfile in sync
+    let profiles = Array.isArray(partialSettings.profiles)
+      ? partialSettings.profiles
+      : current.settings.profiles;
+    const activeId = partialSettings.activeProfileId || current.settings.activeProfileId || profiles[0]?.id;
+
+    if (partialSettings.customProfile && !partialSettings.profiles) {
+      profiles = (profiles || []).map((p) =>
+        p.id === activeId
+          ? { ...p, data: { ...(p.data || {}), ...partialSettings.customProfile } }
+          : p
+      );
+    }
+    merged.profiles = profiles;
+    merged.activeProfileId = activeId;
+
+    const updated = normalizeProfiles(merged, defaults);
     if (typeof chrome === 'undefined' || !chrome.storage) return updated;
 
     await Promise.all([
@@ -126,9 +165,11 @@
 
   async function resetAll() {
     const defaults = getDefaults();
+    defaults.settings._updatedAt = Date.now();
     if (typeof chrome === 'undefined' || !chrome.storage) return defaults;
     await Promise.all([
-      storageSet(chrome.storage.sync, { [STORAGE_KEYS.SETTINGS]: defaults.settings }),
+      storageSet(chrome.storage.local, { [STORAGE_KEYS.SETTINGS]: defaults.settings }).catch(() => {}),
+      storageSet(chrome.storage.sync, { [STORAGE_KEYS.SETTINGS]: defaults.settings }).catch(() => {}),
       storageSet(chrome.storage.local || chrome.storage.sync, { [STORAGE_KEYS.RULES]: defaults.rules })
     ]);
     return defaults;

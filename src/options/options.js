@@ -74,7 +74,9 @@
     document.getElementById('showToast').checked = Boolean(s.showToast);
     document.getElementById('askForUnknownFields').checked = s.askForUnknownFields !== false;
 
-    const prof = s.customProfile || {};
+    renderProfileSelector(s);
+    const activeProf = getActiveProfile(s);
+    const prof = activeProf?.data || s.customProfile || {};
     document.getElementById('useCustomProfile').checked = Boolean(s.useCustomProfile);
     for (const [elId, key] of PROFILE_FIELDS) {
       const el = document.getElementById(elId);
@@ -90,6 +92,27 @@
     document.getElementById('localOnlyDomains').value = (s.localOnlyDomains || []).join(', ');
   }
 
+  function getActiveProfile(s) {
+    const profiles = Array.isArray(s.profiles) ? s.profiles : [];
+    return profiles.find((p) => p.id === s.activeProfileId) || profiles[0] || null;
+  }
+
+  function renderProfileSelector(s) {
+    const select = document.getElementById('profileSelect');
+    if (!select) return;
+    const profiles = Array.isArray(s.profiles) ? s.profiles : [];
+    select.innerHTML = '';
+    for (const p of profiles) {
+      const opt = document.createElement('option');
+      opt.value = p.id;
+      opt.textContent = p.name;
+      if (p.id === s.activeProfileId) opt.selected = true;
+      select.appendChild(opt);
+    }
+    const delBtn = document.getElementById('btnDeleteProfile');
+    if (delBtn) delBtn.disabled = profiles.length <= 1;
+  }
+
   function readProfileFromForm() {
     const customProfile = {};
     for (const [elId, key] of PROFILE_FIELDS) {
@@ -99,19 +122,71 @@
     return customProfile;
   }
 
+  document.getElementById('profileSelect').addEventListener('change', async (e) => {
+    const activeProfileId = e.target.value;
+    state.settings = await storage.saveSettings({ activeProfileId });
+    populateGeneralForm(state.settings);
+    showToast(`Switched to ${getActiveProfile(state.settings)?.name || 'profile'}`);
+  });
+
+  document.getElementById('btnNewProfile').addEventListener('click', async () => {
+    const name = window.prompt('New profile name (e.g., School, Freelance):');
+    if (!name || !name.trim()) return;
+    const id = `prof-${Date.now()}`;
+    const profiles = [...(state.settings.profiles || []), { id, name: name.trim(), data: {} }];
+    state.settings = await storage.saveSettings({ profiles, activeProfileId: id, useCustomProfile: true });
+    populateGeneralForm(state.settings);
+    showToast(`Created "${name.trim()}"`);
+  });
+
+  document.getElementById('btnRenameProfile').addEventListener('click', async () => {
+    const active = getActiveProfile(state.settings);
+    if (!active) return;
+    const nextName = window.prompt('Rename profile:', active.name);
+    if (!nextName || !nextName.trim()) return;
+    const profiles = (state.settings.profiles || []).map((p) =>
+      p.id === active.id ? { ...p, name: nextName.trim() } : p
+    );
+    state.settings = await storage.saveSettings({ profiles });
+    renderProfileSelector(state.settings);
+    showToast(`Renamed to "${nextName.trim()}"`);
+  });
+
+  document.getElementById('btnDeleteProfile').addEventListener('click', async () => {
+    const profiles = state.settings.profiles || [];
+    if (profiles.length <= 1) {
+      showToast('At least one profile is required');
+      return;
+    }
+    const active = getActiveProfile(state.settings);
+    const remaining = profiles.filter((p) => p.id !== active?.id);
+    state.settings = await storage.saveSettings({
+      profiles: remaining,
+      activeProfileId: remaining[0].id
+    });
+    populateGeneralForm(state.settings);
+    showToast('Profile deleted');
+  });
+
   document.getElementById('btnSaveProfile').addEventListener('click', async () => {
-    const customProfile = readProfileFromForm();
-    const hasAnyValue = Object.values(customProfile).some(Boolean);
+    const profileData = readProfileFromForm();
+    const hasAnyValue = Object.values(profileData).some(Boolean);
     const useCustomCheckbox = document.getElementById('useCustomProfile');
-    // Auto-enable custom profile when the user saves profile info while it was off
     if (!state.settings.useCustomProfile && hasAnyValue) {
       useCustomCheckbox.checked = true;
     }
 
+    const activeId = state.settings.activeProfileId;
+    const profiles = (state.settings.profiles || []).map((p) =>
+      p.id === activeId ? { ...p, data: profileData } : p
+    );
+
     const updated = {
       profileOnboarded: true,
       useCustomProfile: useCustomCheckbox.checked,
-      customProfile
+      profiles,
+      activeProfileId: activeId,
+      customProfile: profileData
     };
     state.settings = await storage.saveSettings(updated);
     document.getElementById('onboardingBanner')?.classList.add('hidden');
@@ -125,12 +200,15 @@
       if (el) el.value = '';
       emptyProfile[key] = '';
     }
-    document.getElementById('useCustomProfile').checked = false;
+    const activeId = state.settings.activeProfileId;
+    const profiles = (state.settings.profiles || []).map((p) =>
+      p.id === activeId ? { ...p, data: emptyProfile } : p
+    );
     state.settings = await storage.saveSettings({
-      useCustomProfile: false,
+      profiles,
       customProfile: emptyProfile
     });
-    showToast('Profile cleared');
+    showToast('Active profile cleared');
   });
 
   document.getElementById('btnSkipOnboarding').addEventListener('click', async () => {
@@ -348,6 +426,7 @@
       if (Array.isArray(parsed.rules)) state.rules = await storage.saveRules(parsed.rules);
       populateGeneralForm(state.settings);
       renderRules();
+      renderSavedAnswers();
       showToast('Backup imported');
     } catch (_) {
       showToast('Invalid JSON backup file');
@@ -359,6 +438,7 @@
     state = await storage.resetAll();
     populateGeneralForm(state.settings);
     renderRules();
+    renderSavedAnswers();
     showToast('Reset to defaults');
   });
 

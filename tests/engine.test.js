@@ -4,6 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 
 const { DEFAULT_SETTINGS, DEFAULT_RULES } = require('../src/shared/defaults');
+const storage = require('../src/shared/storage');
 const transliterate = require('../src/shared/transliterate');
 const localML = require('../src/shared/local-ml');
 const detector = require('../src/shared/detector');
@@ -571,4 +572,52 @@ test('bidirectional English <-> Amharic conversion and noGuessUnknown work accur
     ),
     'Currently a Computer Science student'
   );
+});
+
+test('multi-profile defaults and storage switching sync customProfile seamlessly', async () => {
+  assert.ok(Array.isArray(DEFAULT_SETTINGS.profiles));
+  assert.equal(DEFAULT_SETTINGS.profiles.length, 2);
+  assert.equal(DEFAULT_SETTINGS.activeProfileId, 'personal');
+
+  // Mock chrome.storage in globalThis to test migration and profile switching
+  const store = { local: {}, sync: {} };
+  const makeArea = (bucket) => ({
+    get: (keys, cb) => {
+      const out = {};
+      for (const k of Array.isArray(keys) ? keys : [keys]) {
+        if (bucket[k] !== undefined) out[k] = bucket[k];
+      }
+      cb(out);
+    },
+    set: (obj, cb) => {
+      Object.assign(bucket, obj);
+      cb();
+    }
+  });
+  globalThis.chrome = { storage: { local: makeArea(store.local), sync: makeArea(store.sync) } };
+
+  try {
+    // Seed legacy single customProfile without profiles array
+    store.sync[storage.STORAGE_KEYS.SETTINGS] = {
+      useCustomProfile: true,
+      customProfile: { firstName: 'Nardos', email: 'nardos@personal.et' }
+    };
+    const loaded = await storage.loadConfig();
+    assert.equal(loaded.settings.profiles.length, 2);
+    assert.equal(loaded.settings.customProfile.firstName, 'Nardos');
+
+    // Add a Work email and switch to Work profile
+    const updatedProfiles = loaded.settings.profiles.map((p) =>
+      p.id === 'work' ? { ...p, data: { ...p.data, firstName: 'Nardos', email: 'nardos@company.et' } } : p
+    );
+    const afterSwitch = await storage.saveSettings({
+      profiles: updatedProfiles,
+      activeProfileId: 'work',
+      useCustomProfile: true
+    });
+    assert.equal(afterSwitch.activeProfileId, 'work');
+    assert.equal(afterSwitch.customProfile.email, 'nardos@company.et');
+  } finally {
+    delete globalThis.chrome;
+  }
 });
