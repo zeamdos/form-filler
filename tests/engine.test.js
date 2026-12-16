@@ -4,6 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 
 const { DEFAULT_SETTINGS, DEFAULT_RULES } = require('../src/shared/defaults');
+const transliterate = require('../src/shared/transliterate');
 const localML = require('../src/shared/local-ml');
 const detector = require('../src/shared/detector');
 const matcher = require('../src/shared/matcher');
@@ -453,5 +454,121 @@ test('extractQuickChoices and savedAnswers handle unknown questions and remember
       {}
     ),
     'Student'
+  );
+});
+
+test('bidirectional English <-> Amharic conversion and noGuessUnknown work accurately', () => {
+  assert.equal(transliterate.toAmharic('Addis Ababa'), 'አዲስ አበባ');
+  assert.equal(transliterate.toAmharic('Ethiopia'), 'ኢትዮጵያ');
+  assert.equal(transliterate.toAmharic('Abebe'), 'አበበ');
+  assert.equal(transliterate.toEnglish('ኢትዮጵያ'), 'Ethiopia');
+  assert.equal(transliterate.toEnglish('አበበ'), 'Abebe');
+
+  // English profile auto-converts to Amharic on Amharic fields
+  const enProfSettings = {
+    ...DEFAULT_SETTINGS,
+    useCustomProfile: true,
+    customProfile: {
+      ...DEFAULT_SETTINGS.customProfile,
+      firstName: 'Abebe',
+      city: 'Addis Ababa',
+      email: 'abebe@example.et'
+    }
+  };
+  assert.equal(
+    matcher.generateValueForField({ tagName: 'input', type: 'text', label: 'የመጀመሪያ ስም' }, 'am', enProfSettings, DEFAULT_RULES, {}),
+    'አበበ'
+  );
+  assert.equal(
+    matcher.generateValueForField({ tagName: 'input', type: 'text', label: 'ከተማ' }, 'am', enProfSettings, DEFAULT_RULES, {}),
+    'አዲስ አበባ'
+  );
+  // Email stays Latin even on Amharic form
+  assert.equal(
+    matcher.generateValueForField({ tagName: 'input', type: 'email', label: 'ኢሜይል' }, 'am', enProfSettings, DEFAULT_RULES, {}),
+    'abebe@example.et'
+  );
+
+  // Amharic profile auto-converts to English on English fields
+  const amProfSettings = {
+    ...DEFAULT_SETTINGS,
+    useCustomProfile: true,
+    customProfile: {
+      ...DEFAULT_SETTINGS.customProfile,
+      firstName: 'አበበ',
+      city: 'አዲስ አበባ'
+    }
+  };
+  assert.equal(
+    matcher.generateValueForField({ tagName: 'input', type: 'text', name: 'firstName' }, 'en', amProfSettings, DEFAULT_RULES, {}),
+    'Abebe'
+  );
+  assert.equal(
+    matcher.generateValueForField({ tagName: 'input', type: 'text', name: 'city' }, 'en', amProfSettings, DEFAULT_RULES, {}),
+    'Addis Ababa'
+  );
+
+  // Unknown field with noGuessUnknown returns null instead of guessing
+  assert.equal(
+    matcher.generateValueForField(
+      { tagName: 'input', type: 'text', name: 'mystery_q', label: 'What is your favorite color?' },
+      'en',
+      { ...DEFAULT_SETTINGS, noGuessUnknown: true },
+      DEFAULT_RULES,
+      {}
+    ),
+    null
+  );
+
+  // Missing age / education / company in personal profile mode returns null (prompts user) instead of guessing 40 or "graduated"
+  assert.equal(
+    matcher.generateValueForField(
+      { tagName: 'input', type: 'number', name: 'age', label: 'Age' },
+      'en',
+      { ...enProfSettings, noGuessUnknown: true },
+      DEFAULT_RULES,
+      {}
+    ),
+    null
+  );
+  assert.equal(
+    matcher.generateValueForField(
+      { tagName: 'textarea', type: 'textarea', name: 'education', label: 'Education / University' },
+      'en',
+      { ...enProfSettings, noGuessUnknown: true },
+      DEFAULT_RULES,
+      {}
+    ),
+    null
+  );
+
+  // Once saved in savedAnswers, age & education return the exact saved answer even though rule-age/rule-education match
+  const savedEduAgeSettings = {
+    ...enProfSettings,
+    noGuessUnknown: true,
+    savedAnswers: {
+      [matcher.getQuestionKey({ label: 'Age' })]: '21',
+      [matcher.getQuestionKey({ label: 'Education / University' })]: 'Currently a Computer Science student'
+    }
+  };
+  assert.equal(
+    matcher.generateValueForField(
+      { tagName: 'input', type: 'number', name: 'age', label: 'Age' },
+      'en',
+      savedEduAgeSettings,
+      DEFAULT_RULES,
+      {}
+    ),
+    '21'
+  );
+  assert.equal(
+    matcher.generateValueForField(
+      { tagName: 'textarea', type: 'textarea', name: 'education', label: 'Education / University' },
+      'en',
+      savedEduAgeSettings,
+      DEFAULT_RULES,
+      {}
+    ),
+    'Currently a Computer Science student'
   );
 });

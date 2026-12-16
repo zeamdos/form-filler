@@ -78,7 +78,7 @@
     );
     const t1 = countEthiopicStats(tier1Text);
     if (t1.ethiopic > 0) {
-      amScore += 10;
+      return { lang: 'am', confidence: 0.99, needsAI: false, source: 'ethiopic-field' };
     } else if (t1.latin >= 2) {
       enScore += 10;
     }
@@ -87,7 +87,7 @@
     const tier2Text = stripBoilerplate(fieldMeta?.nearbyText || '');
     const t2 = countEthiopicStats(tier2Text);
     if (t2.ethiopic > 0) {
-      amScore += 6;
+      return { lang: 'am', confidence: 0.98, needsAI: false, source: 'ethiopic-nearby' };
     } else if (t2.latin >= 3) {
       enScore += 6;
     }
@@ -96,36 +96,36 @@
     const localML = getLocalML();
     const combinedVisible = [tier1Text, tier2Text].filter(Boolean).join(' ').trim();
     let mlResult = null;
-    if (localML && combinedVisible && t1.ethiopic === 0 && t2.ethiopic === 0) {
+    if (localML && combinedVisible) {
       mlResult = localML.classify(combinedVisible);
       if (mlResult.lang === 'am' && mlResult.confidence >= 0.78) {
         amScore += 18; // Overrides Latin-script bias when Romanized Amharic is strongly detected
       }
     }
 
-    // Tier 3 (Weight 2): Form-level context (only matters when Tier 1 & 2 are empty, e.g. name="city" with no label)
+    // Tier 3 (Weight 2-5): Form-level context (only matters when Tier 1 & 2 are empty, e.g. name="city" with no label)
     if (isAmharicLangTag(fieldMeta?.lang) || isAmharicLangTag(scopeContext.formLang)) {
-      amScore += 3;
+      amScore += 5;
     } else if (isEnglishLangTag(fieldMeta?.lang) || isEnglishLangTag(scopeContext.formLang)) {
       enScore += 2;
     }
 
     if (scopeContext.formText) {
       const formStats = countEthiopicStats(scopeContext.formText);
-      if (formStats.ethiopic >= 3 && formStats.ratio >= 0.15) {
-        amScore += 3;
+      if (formStats.ethiopic >= 2 && formStats.ratio >= 0.1) {
+        amScore += 5;
       } else if (formStats.latin >= 10 && formStats.ethiopic === 0) {
         enScore += 2;
       }
     }
 
-    // Tier 4 (Weight 1): Page-level fallback
+    // Tier 4 (Weight 1-3): Page-level fallback
     if (isAmharicLangTag(scopeContext.pageLang)) {
-      amScore += 1;
+      amScore += 3;
     } else if (scopeContext.pageText) {
       const pageStats = countEthiopicStats(scopeContext.pageText);
-      if (pageStats.ethiopic >= 8 && pageStats.ratio >= 0.18) {
-        amScore += 1;
+      if (pageStats.ethiopic >= 6 && pageStats.ratio >= 0.1) {
+        amScore += 3;
       }
     }
 

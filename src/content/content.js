@@ -271,9 +271,17 @@
       const rule = matcher.matchRule(meta, rules);
       const profVal = rule?.type ? settings.customProfile[rule.type] : null;
       if (typeof profVal === 'string' && profVal.trim()) {
-        const needle = profVal.trim().toLowerCase();
-        chosen = pool.find((o) => o.textContent.trim().toLowerCase() === needle || (o.value || '').trim().toLowerCase() === needle)
-          || pool.find((o) => o.textContent.trim().toLowerCase().includes(needle));
+        const candidates = [profVal.trim()];
+        if (globalThis.FFEngine?.transliterate) {
+          candidates.push(globalThis.FFEngine.transliterate.toAmharic(profVal.trim()));
+          candidates.push(globalThis.FFEngine.transliterate.toEnglish(profVal.trim()));
+        }
+        for (const cand of candidates) {
+          const needle = cand.toLowerCase();
+          chosen = pool.find((o) => o.textContent.trim().toLowerCase() === needle || (o.value || '').trim().toLowerCase() === needle)
+            || pool.find((o) => o.textContent.trim().toLowerCase().includes(needle));
+          if (chosen) break;
+        }
       }
     }
     if (!chosen) {
@@ -286,7 +294,7 @@
   }
 
   function getScopeContext(el, pageCache) {
-    const form = el.closest('form');
+    const form = el.closest('form, [role="form"], main, section, .form-container, .card');
     if (form) {
       if (!pageCache.formMap.has(form)) {
         const labelsText = Array.from(form.querySelectorAll('label, legend, [role="heading"], h1, h2, h3, h4, p, span'))
@@ -452,23 +460,21 @@
     }
 
     const unknownItems = [];
-    const SPECIAL_INPUT_TYPES = new Set(['email', 'url', 'tel', 'password', 'number', 'range', 'date', 'datetime-local', 'time', 'month', 'week', 'color']);
 
     for (const item of textItems) {
       const aiHint = aiMap.get(item.index) || null;
       const lang = (effectiveMode === 'auto' && item.det.needsAI && aiHint?.lang)
         ? aiHint.lang
         : item.det.lang;
-      const isSpecialType = item.meta.tagName === 'input' && SPECIAL_INPUT_TYPES.has(item.meta.type);
-      const hasSavedAnswer = Boolean(matcher.getSavedAnswer?.(item.meta, settings));
-      const hasKnownType = isSpecialType || Boolean(item.matchedRule) || (aiHint?.fieldType && aiHint.fieldType !== 'unknown') || Boolean(item.meta.pattern) || hasSavedAnswer;
 
-      if (!hasKnownType && settings.askForUnknownFields !== false) {
-        unknownItems.push({ ...item, lang, aiHint });
+      const value = matcher.generateValueForField(item.meta, lang, { ...settings, noGuessUnknown: true }, rules, contextState, aiHint);
+      if (value === null || value === undefined || value === '') {
+        if (settings.askForUnknownFields !== false) {
+          unknownItems.push({ ...item, lang, aiHint });
+        }
+        // Never guess random text for unknown or missing-profile fields
         continue;
       }
-
-      const value = matcher.generateValueForField(item.meta, lang, settings, rules, contextState, aiHint);
 
       if (item.meta.isContentEditable) {
         item.el.focus();
@@ -484,7 +490,9 @@
     if (unknownItems.length > 0) {
       const { answers, remember } = await promptUnknownFieldsModal(unknownItems);
       const newSavedAnswers = { ...(settings.savedAnswers || {}) };
+      const newCustomProfile = { ...(settings.customProfile || {}) };
       let savedAny = false;
+      let savedProfileAny = false;
 
       for (const item of unknownItems) {
         const userAns = answers.get(item.index);
@@ -500,18 +508,28 @@
           langCounts[item.lang]++;
           filledCount++;
 
-          if (remember && matcher.getQuestionKey) {
-            const qKey = matcher.getQuestionKey(item.meta);
-            if (qKey) {
-              newSavedAnswers[qKey] = val;
-              savedAny = true;
+          if (remember) {
+            if (matcher.getQuestionKey) {
+              const qKey = matcher.getQuestionKey(item.meta);
+              if (qKey) {
+                newSavedAnswers[qKey] = val;
+                savedAny = true;
+              }
+            }
+            const inferredType = item.matchedRule?.type || (item.aiHint?.fieldType && item.aiHint.fieldType !== 'unknown' ? item.aiHint.fieldType : null);
+            if (inferredType && Object.prototype.hasOwnProperty.call(newCustomProfile, inferredType)) {
+              newCustomProfile[inferredType] = val;
+              savedProfileAny = true;
             }
           }
         }
       }
 
-      if (savedAny && storage?.saveSettings) {
-        storage.saveSettings({ savedAnswers: newSavedAnswers }).catch(() => {});
+      if ((savedAny || savedProfileAny) && storage?.saveSettings) {
+        const patch = {};
+        if (savedAny) patch.savedAnswers = newSavedAnswers;
+        if (savedProfileAny) patch.customProfile = newCustomProfile;
+        storage.saveSettings(patch).catch(() => {});
       }
     }
 
@@ -593,7 +611,23 @@
     const pageCache = buildPageCache();
     const scope = getScopeContext(el, pageCache);
     const lang = detector.detectLanguage(meta, scope, effectiveMode);
-    const val = matcher.generateValueForField(meta, lang, settings, rules, {});
+    let val = matcher.generateValueForField(meta, lang, { ...settings, noGuessUnknown: true }, rules, {});
+
+    if (val === null || val === undefined || val === '') {
+      if (settings.askForUnknownFields === false) return { filledCount: 0 };
+      const { answers, remember } = await promptUnknownFieldsModal([{ el, meta, lang, index: 0 }]);
+      const userAns = answers.get(0);
+      if (!userAns || !userAns.trim()) return { filledCount: 0 };
+      val = userAns.trim();
+      if (remember && matcher.getQuestionKey && storage?.saveSettings) {
+        const qKey = matcher.getQuestionKey(meta);
+        if (qKey) {
+          storage.saveSettings({
+            savedAnswers: { ...(settings.savedAnswers || {}), [qKey]: val }
+          }).catch(() => {});
+        }
+      }
+    }
 
     if (meta.isContentEditable) {
       el.textContent = val;

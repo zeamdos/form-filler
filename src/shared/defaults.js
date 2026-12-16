@@ -50,6 +50,7 @@
       email: '',
       phone: '',
       birthDate: '',
+      age: '',
       nationalId: '',
       country: '',
       region: '',

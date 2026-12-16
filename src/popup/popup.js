@@ -17,6 +17,7 @@
     'src/shared/storage.js',
     'src/shared/data-en.js',
     'src/shared/data-am.js',
+    'src/shared/transliterate.js',
     'src/shared/local-ml.js',
     'src/shared/detector.js',
     'src/shared/matcher.js',

@@ -4,17 +4,19 @@
   const ns = (root.FFEngine = root.FFEngine || {});
 
   function getDeps() {
-    if (typeof module !== 'undefined' && module.exports && (!ns.dataEn || !ns.dataAm || !ns.DEFAULT_RULES)) {
+    if (typeof module !== 'undefined' && module.exports && (!ns.dataEn || !ns.dataAm || !ns.DEFAULT_RULES || !ns.transliterate)) {
       return {
         defaults: require('./defaults'),
         dataEn: require('./data-en'),
-        dataAm: require('./data-am')
+        dataAm: require('./data-am'),
+        transliterate: require('./transliterate')
       };
     }
     return {
       defaults: { DEFAULT_SETTINGS: ns.DEFAULT_SETTINGS, DEFAULT_RULES: ns.DEFAULT_RULES },
       dataEn: ns.dataEn,
-      dataAm: ns.dataAm
+      dataAm: ns.dataAm,
+      transliterate: ns.transliterate
     };
   }
 
@@ -303,41 +305,59 @@
     return age > 0 && age < 130 ? String(age) : null;
   }
 
-  function getCustomProfileValue(type, settings) {
+  const NON_TRANSLITERATED_TYPES = new Set([
+    'email', 'confirmEmail', 'url', 'phone', 'username', 'password',
+    'confirmPassword', 'birthDate', 'ethiopianDate', 'zipCode', 'nationalId', 'age'
+  ]);
+
+  function adaptProfileValue(val, type, targetLang) {
+    if (!val || NON_TRANSLITERATED_TYPES.has(type)) return val;
+    const { transliterate } = getDeps();
+    if (!transliterate?.adaptToLanguage || (targetLang !== 'am' && targetLang !== 'en')) return val;
+    return transliterate.adaptToLanguage(val, targetLang);
+  }
+
+  function getCustomProfileValue(type, settings, targetLang = null) {
     if (!settings?.useCustomProfile || !settings?.customProfile) return null;
     const prof = settings.customProfile;
+    let raw = null;
     if (type === 'fullName') {
       const joined = [prof.firstName, prof.middleName, prof.lastName].filter(Boolean).join(' ').trim();
-      return joined || null;
-    }
-    if (type === 'confirmEmail' && prof.email) return prof.email.trim();
-    if (type === 'paragraph' && prof.bio) return prof.bio.trim();
-    if (type === 'address') {
-      if (typeof prof.address === 'string' && prof.address.trim()) return prof.address.trim();
-      const parts = [prof.streetAddress, prof.city, prof.region, prof.country]
-        .map((s) => (typeof s === 'string' ? s.trim() : ''))
-        .filter(Boolean);
-      const uniqueParts = [...new Set(parts)];
-      return uniqueParts.length ? uniqueParts.join(', ') : null;
-    }
-    if (type === 'age') {
-      if (typeof prof.age === 'string' && prof.age.trim()) return prof.age.trim();
-      return computeAgeFromBirthDate(prof.birthDate);
-    }
-    if (type === 'username') {
-      if (typeof prof.username === 'string' && prof.username.trim()) return prof.username.trim();
-      if (typeof prof.email === 'string' && prof.email.includes('@')) {
-        return prof.email.split('@')[0].trim();
+      raw = joined || null;
+    } else if (type === 'confirmEmail' && prof.email) {
+      raw = prof.email.trim();
+    } else if (type === 'paragraph' && prof.bio) {
+      raw = prof.bio.trim();
+    } else if (type === 'address') {
+      if (typeof prof.address === 'string' && prof.address.trim()) {
+        raw = prof.address.trim();
+      } else {
+        const parts = [prof.streetAddress, prof.city, prof.region, prof.country]
+          .map((s) => (typeof s === 'string' ? s.trim() : ''))
+          .filter(Boolean);
+        const uniqueParts = [...new Set(parts)];
+        raw = uniqueParts.length ? uniqueParts.join(', ') : null;
       }
-      const nameSlug = [prof.firstName, prof.lastName]
-        .filter(Boolean)
-        .join('.')
-        .toLowerCase()
-        .replace(/[^a-z0-9._]/g, '');
-      return nameSlug || null;
+    } else if (type === 'age') {
+      if (typeof prof.age === 'string' && prof.age.trim()) raw = prof.age.trim();
+      else raw = computeAgeFromBirthDate(prof.birthDate);
+    } else if (type === 'username') {
+      if (typeof prof.username === 'string' && prof.username.trim()) raw = prof.username.trim();
+      else if (typeof prof.email === 'string' && prof.email.includes('@')) {
+        raw = prof.email.split('@')[0].trim();
+      } else {
+        const nameSlug = [prof.firstName, prof.lastName]
+          .filter(Boolean)
+          .join('.')
+          .toLowerCase()
+          .replace(/[^a-z0-9._]/g, '');
+        raw = nameSlug || null;
+      }
+    } else {
+      const val = prof[type];
+      raw = typeof val === 'string' && val.trim() ? val.trim() : null;
     }
-    const val = prof[type];
-    return typeof val === 'string' && val.trim() ? val.trim() : null;
+    return raw ? adaptProfileValue(raw, type, targetLang) : null;
   }
 
   function getQuestionKey(fieldMeta) {
@@ -345,7 +365,7 @@
     return normalizeToken(raw);
   }
 
-  function getSavedAnswer(fieldMeta, settings) {
+  function getSavedAnswer(fieldMeta, settings, targetLang = null) {
     const saved = settings?.savedAnswers;
     if (!saved || typeof saved !== 'object') return null;
     const candidates = [
@@ -359,7 +379,8 @@
     for (const c of candidates) {
       const key = normalizeToken(c);
       if (key && typeof saved[key] === 'string' && saved[key].trim()) {
-        return saved[key].trim();
+        const val = saved[key].trim();
+        return adaptProfileValue(val, 'savedAnswer', targetLang);
       }
     }
     return null;
@@ -424,13 +445,27 @@
         return pwd;
       }
       case 'number':
-      case 'range':
+      case 'range': {
+        const matched = matchRule(fieldMeta, activeRules);
+        if (matched?.type) {
+          const profVal = getCustomProfileValue(matched.type, settings, detectedLang);
+          if (profVal) return profVal;
+          const savedVal = getSavedAnswer(fieldMeta, settings, detectedLang);
+          if (savedVal) return savedVal;
+        }
+        if (settings.useCustomProfile && settings.noGuessUnknown) {
+          return null;
+        }
         return generateNumberInRange(fieldMeta.min, fieldMeta.max, fieldMeta.step);
+      }
       case 'date': {
         const matched = matchRule(fieldMeta, activeRules);
         if (matched?.type === 'birthDate') {
           const profileBirthDate = getCustomProfileValue('birthDate', settings);
           if (profileBirthDate) return profileBirthDate;
+          const savedBirth = getSavedAnswer(fieldMeta, settings, detectedLang);
+          if (savedBirth) return savedBirth;
+          if (settings.useCustomProfile && settings.noGuessUnknown) return null;
         }
         return generateDateInRange(fieldMeta.min, fieldMeta.max, matched?.type === 'birthDate');
       }
@@ -458,34 +493,47 @@
     const activePersona = contextState?.personas?.[effectiveLang] || persona;
 
     let value = '';
+    const savedAns = getSavedAnswer(fieldMeta, settings, effectiveLang);
     if (rule) {
       if (rule.type === 'customText') {
-        value = rule.customValue || provider.generate('sentence', settings, activePersona);
+        value = rule.customValue || (settings.noGuessUnknown ? null : provider.generate('sentence', settings, activePersona));
       } else if (rule.type === 'regex') {
         value = generateFromSimpleRegex(rule.regexPattern);
       } else if (rule.type === 'confirmEmail') {
-        value = contextState.lastEmail || getCustomProfileValue('confirmEmail', settings) || provider.generate('email', settings, activePersona);
+        value = contextState.lastEmail || getCustomProfileValue('confirmEmail', settings) || savedAns || (settings.useCustomProfile && settings.noGuessUnknown ? null : provider.generate('email', settings, activePersona));
       } else if (rule.type === 'email') {
-        value = getCustomProfileValue('email', settings) || provider.generate('email', settings, activePersona);
-        contextState.lastEmail = value;
+        value = getCustomProfileValue('email', settings) || savedAns || (settings.useCustomProfile && settings.noGuessUnknown ? null : provider.generate('email', settings, activePersona));
+        if (value) contextState.lastEmail = value;
       } else if (rule.type === 'confirmPassword') {
         value = contextState.lastPassword || settings.defaultPassword || generatePassword(settings.passwordLength);
       } else if (rule.type === 'password') {
         value = settings.defaultPassword || generatePassword(settings.passwordLength);
         contextState.lastPassword = value;
       } else if (rule.type === 'birthDate' || rule.type === 'date') {
-        value = (rule.type === 'birthDate' && getCustomProfileValue('birthDate', settings)) || generateDateInRange(fieldMeta.min, fieldMeta.max, rule.type === 'birthDate');
+        const profDate = rule.type === 'birthDate' ? getCustomProfileValue('birthDate', settings) : null;
+        value = profDate || savedAns || (settings.useCustomProfile && settings.noGuessUnknown ? null : generateDateInRange(fieldMeta.min, fieldMeta.max, rule.type === 'birthDate'));
       } else if (rule.type === 'ethiopianDate') {
-        value = dataAm.generate('ethiopianDate', settings, activePersona);
+        value = savedAns || (settings.useCustomProfile && settings.noGuessUnknown ? null : dataAm.generate('ethiopianDate', settings, activePersona));
       } else {
-        value = getCustomProfileValue(rule.type, settings) || provider.generate(rule.type, settings, activePersona);
+        const profVal = getCustomProfileValue(rule.type, settings, effectiveLang);
+        if (profVal) {
+          value = profVal;
+        } else if (savedAns) {
+          value = savedAns;
+        } else if (settings.useCustomProfile && settings.noGuessUnknown) {
+          return null;
+        } else {
+          value = provider.generate(rule.type, settings, activePersona);
+        }
       }
+      if (value === null) return null;
     } else {
-      const savedAns = getSavedAnswer(fieldMeta, settings);
       if (savedAns) {
         value = savedAns;
+      } else if (settings.noGuessUnknown) {
+        return null;
       } else if (aiHint?.suggestedAnswer) {
-        value = aiHint.suggestedAnswer;
+        value = adaptProfileValue(aiHint.suggestedAnswer, 'savedAnswer', effectiveLang);
       } else if (fieldMeta.pattern) {
         value = generateFromSimpleRegex(fieldMeta.pattern);
       } else if (tagName === 'textarea' || fieldMeta.isContentEditable) {
