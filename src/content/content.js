@@ -255,6 +255,29 @@
     return false;
   }
 
+  function matchOptionByText(options, getLabel, desiredValues) {
+    for (const raw of desiredValues) {
+      if (!raw || typeof raw !== 'string' || !raw.trim()) continue;
+      const candidates = [raw.trim()];
+      if (globalThis.FFEngine?.transliterate) {
+        candidates.push(globalThis.FFEngine.transliterate.toAmharic(raw.trim()));
+        candidates.push(globalThis.FFEngine.transliterate.toEnglish(raw.trim()));
+      }
+      for (const cand of candidates) {
+        const needle = cand.toLowerCase();
+        const exact = options.find((o) => {
+          const txt = (getLabel(o) || '').trim().toLowerCase();
+          const val = (o.value || '').trim().toLowerCase();
+          return txt === needle || (val && val === needle);
+        });
+        if (exact) return exact;
+        const partial = options.find((o) => (getLabel(o) || '').trim().toLowerCase().includes(needle));
+        if (partial) return partial;
+      }
+    }
+    return null;
+  }
+
   function fillSelectElement(selectEl, settings, meta = null, rules = []) {
     const options = Array.from(selectEl.options || []);
     const valid = options.filter((o) => !isPlaceholderOption(o));
@@ -267,30 +290,24 @@
     }
 
     let chosen = null;
-    if (settings.useCustomProfile && settings.customProfile && meta) {
+    if (meta) {
+      const desired = [];
       const rule = matcher.matchRule(meta, rules);
-      const profVal = rule?.type ? settings.customProfile[rule.type] : null;
-      if (typeof profVal === 'string' && profVal.trim()) {
-        const candidates = [profVal.trim()];
-        if (globalThis.FFEngine?.transliterate) {
-          candidates.push(globalThis.FFEngine.transliterate.toAmharic(profVal.trim()));
-          candidates.push(globalThis.FFEngine.transliterate.toEnglish(profVal.trim()));
-        }
-        for (const cand of candidates) {
-          const needle = cand.toLowerCase();
-          chosen = pool.find((o) => o.textContent.trim().toLowerCase() === needle || (o.value || '').trim().toLowerCase() === needle)
-            || pool.find((o) => o.textContent.trim().toLowerCase().includes(needle));
-          if (chosen) break;
-        }
+      if (settings.useCustomProfile && settings.customProfile && rule?.type && settings.customProfile[rule.type]) {
+        desired.push(settings.customProfile[rule.type]);
       }
+      const savedAns = matcher.getSavedAnswer?.(meta, settings, null);
+      if (savedAns) desired.push(savedAns);
+      chosen = matchOptionByText(pool, (o) => o.textContent, desired);
     }
     if (!chosen) {
+      if (settings.useCustomProfile) return { status: 'unmatched', pool };
       chosen = pool[Math.floor(Math.random() * pool.length)];
     }
     setNativeValue(selectEl, chosen.value);
     chosen.selected = true;
     dispatchFrameworkEvents(selectEl, settings.triggerEvents);
-    return true;
+    return { status: 'filled' };
   }
 
   function getScopeContext(el, pageCache) {
@@ -371,6 +388,7 @@
     const contextState = matcher.createFillContext ? matcher.createFillContext(settings) : { lastPassword: '', lastEmail: '' };
     const radioGroups = new Map();
     const textItems = [];
+    const unknownItems = [];
     const allMetas = [];
 
     let filledCount = 0;
@@ -402,6 +420,13 @@
       if (meta.tagName === 'input' && meta.type === 'checkbox') {
         if (!settings.fillCheckboxesAndRadios) continue;
         if (!settings.overwriteExisting && el.checked) continue;
+        if (settings.useCustomProfile) {
+          const cbText = `${meta.label} ${meta.nearbyText} ${meta.name} ${meta.id}`;
+          const isConsent = /(agree|terms|privacy|consent|policy|accept|confirm|እስማማለሁ|ውሎች|ደንብ)/i.test(cbText);
+          const savedAns = matcher.getSavedAnswer?.(meta, settings, null);
+          const shouldCheck = isConsent || (savedAns && /^(yes|true|1|checked|አዎ)$/i.test(savedAns));
+          if (!shouldCheck) continue;
+        }
         setNativeChecked(el, true);
         dispatchFrameworkEvents(el, settings.triggerEvents);
         filledCount++;
@@ -410,8 +435,21 @@
 
       if (meta.tagName === 'select') {
         if (!settings.fillSelects) continue;
-        if (fillSelectElement(el, settings, meta, rules)) {
+        const selRes = fillSelectElement(el, settings, meta, rules);
+        if (selRes?.status === 'filled' || selRes === true) {
           filledCount++;
+        } else if (selRes?.status === 'unmatched' && settings.askForUnknownFields !== false) {
+          const scope = getScopeContext(el, pageCache);
+          const lang = detector.detectLanguage(meta, scope, effectiveMode);
+          unknownItems.push({
+            kind: 'select',
+            el,
+            pool: selRes.pool,
+            meta,
+            lang,
+            choiceOptions: selRes.pool.map((o) => o.textContent.trim()).filter(Boolean).slice(0, 12),
+            index: `sel_${unknownItems.length}`
+          });
         }
         continue;
       }
@@ -459,8 +497,6 @@
       }
     }
 
-    const unknownItems = [];
-
     for (const item of textItems) {
       const aiHint = aiMap.get(item.index) || null;
       const lang = (effectiveMode === 'auto' && item.det.needsAI && aiHint?.lang)
@@ -470,7 +506,7 @@
       const value = matcher.generateValueForField(item.meta, lang, { ...settings, noGuessUnknown: true }, rules, contextState, aiHint);
       if (value === null || value === undefined || value === '') {
         if (settings.askForUnknownFields !== false) {
-          unknownItems.push({ ...item, lang, aiHint });
+          unknownItems.push({ ...item, kind: 'text', lang, aiHint });
         }
         // Never guess random text for unknown or missing-profile fields
         continue;
@@ -487,57 +523,39 @@
       filledCount++;
     }
 
-    if (unknownItems.length > 0) {
-      const { answers, remember } = await promptUnknownFieldsModal(unknownItems);
-      const newSavedAnswers = { ...(settings.savedAnswers || {}) };
-      const newCustomProfile = { ...(settings.customProfile || {}) };
-      let savedAny = false;
-      let savedProfileAny = false;
-
-      for (const item of unknownItems) {
-        const userAns = answers.get(item.index);
-        if (typeof userAns === 'string' && userAns.trim() !== '') {
-          const val = userAns.trim();
-          if (item.meta.isContentEditable) {
-            item.el.focus();
-            item.el.textContent = val;
-            dispatchFrameworkEvents(item.el, settings.triggerEvents);
-          } else {
-            applyTextValue(item.el, val, settings);
-          }
-          langCounts[item.lang]++;
-          filledCount++;
-
-          if (remember) {
-            if (matcher.getQuestionKey) {
-              const qKey = matcher.getQuestionKey(item.meta);
-              if (qKey) {
-                newSavedAnswers[qKey] = val;
-                savedAny = true;
-              }
-            }
-            const inferredType = item.matchedRule?.type || (item.aiHint?.fieldType && item.aiHint.fieldType !== 'unknown' ? item.aiHint.fieldType : null);
-            if (inferredType && Object.prototype.hasOwnProperty.call(newCustomProfile, inferredType)) {
-              newCustomProfile[inferredType] = val;
-              savedProfileAny = true;
-            }
-          }
-        }
-      }
-
-      if ((savedAny || savedProfileAny) && storage?.saveSettings) {
-        const patch = {};
-        if (savedAny) patch.savedAnswers = newSavedAnswers;
-        if (savedProfileAny) patch.customProfile = newCustomProfile;
-        storage.saveSettings(patch).catch(() => {});
-      }
-    }
-
     // Process radio groups
     for (const group of radioGroups.values()) {
       const alreadyChecked = group.some((r) => r.checked);
       if (!settings.overwriteExisting && alreadyChecked) continue;
-      const chosen = group[Math.floor(Math.random() * group.length)];
+      const firstMeta = extractFieldMetadata(group[0]);
+      const questionTitle = firstMeta.nearbyText || firstMeta.ariaLabel || firstMeta.name || firstMeta.label;
+      const groupMeta = { ...firstMeta, label: questionTitle };
+      const desired = [];
+      const groupRule = matcher.matchRule(groupMeta, rules);
+      if (settings.useCustomProfile && settings.customProfile && groupRule?.type && settings.customProfile[groupRule.type]) {
+        desired.push(settings.customProfile[groupRule.type]);
+      }
+      const savedAns = matcher.getSavedAnswer?.(groupMeta, settings, null);
+      if (savedAns) desired.push(savedAns);
+
+      let chosen = matchOptionByText(group, (r) => getAssociatedLabelText(r) || r.value, desired);
+      if (!chosen && settings.useCustomProfile) {
+        if (settings.askForUnknownFields !== false) {
+          const scope = getScopeContext(group[0], pageCache);
+          const lang = detector.detectLanguage(groupMeta, scope, effectiveMode);
+          unknownItems.push({
+            kind: 'radio',
+            el: group[0],
+            group,
+            meta: groupMeta,
+            lang,
+            choiceOptions: group.map((r) => getAssociatedLabelText(r) || r.value).filter(Boolean).slice(0, 12),
+            index: `rad_${unknownItems.length}`
+          });
+        }
+        continue;
+      }
+      if (!chosen) chosen = group[Math.floor(Math.random() * group.length)];
       if (chosen) {
         setNativeChecked(chosen, true);
         dispatchFrameworkEvents(chosen, settings.triggerEvents);
@@ -554,7 +572,34 @@
         if (radios.length === 0) continue;
         const already = radios.some((r) => r.getAttribute('aria-checked') === 'true');
         if (!settings.overwriteExisting && already) continue;
-        const chosen = radios[Math.floor(Math.random() * radios.length)];
+
+        const rgMeta = extractFieldMetadata(rg);
+        const desired = [];
+        const rgRule = matcher.matchRule(rgMeta, rules);
+        if (settings.useCustomProfile && settings.customProfile && rgRule?.type && settings.customProfile[rgRule.type]) {
+          desired.push(settings.customProfile[rgRule.type]);
+        }
+        const savedAns = matcher.getSavedAnswer?.(rgMeta, settings, null);
+        if (savedAns) desired.push(savedAns);
+
+        let chosen = matchOptionByText(radios, (r) => r.getAttribute('aria-label') || r.textContent, desired);
+        if (!chosen && settings.useCustomProfile) {
+          if (settings.askForUnknownFields !== false) {
+            const scope = getScopeContext(rg, pageCache);
+            const lang = detector.detectLanguage(rgMeta, scope, effectiveMode);
+            unknownItems.push({
+              kind: 'aria-radio',
+              el: rg,
+              radios,
+              meta: rgMeta,
+              lang,
+              choiceOptions: radios.map((r) => (r.getAttribute('aria-label') || r.textContent || '').trim()).filter(Boolean).slice(0, 12),
+              index: `arg_${unknownItems.length}`
+            });
+          }
+          continue;
+        }
+        if (!chosen) chosen = radios[Math.floor(Math.random() * radios.length)];
         if (chosen) {
           chosen.click();
           filledCount++;
@@ -570,6 +615,81 @@
           cb.click();
           filledCount++;
         }
+      }
+    }
+
+    if (unknownItems.length > 0) {
+      const { answers, remember } = await promptUnknownFieldsModal(unknownItems);
+      const newSavedAnswers = { ...(settings.savedAnswers || {}) };
+      const newSavedQuestionMeta = { ...(settings.savedQuestionMeta || {}) };
+      const newCustomProfile = { ...(settings.customProfile || {}) };
+      let savedAny = false;
+      let savedProfileAny = false;
+
+      for (const item of unknownItems) {
+        const userAns = answers.get(String(item.index));
+        if (typeof userAns === 'string' && userAns.trim() !== '') {
+          const val = userAns.trim();
+          if (item.kind === 'select') {
+            const chosen = matchOptionByText(item.pool, (o) => o.textContent, [val]);
+            if (chosen) {
+              setNativeValue(item.el, chosen.value);
+              chosen.selected = true;
+              dispatchFrameworkEvents(item.el, settings.triggerEvents);
+              filledCount++;
+            }
+          } else if (item.kind === 'radio') {
+            const chosen = matchOptionByText(item.group, (r) => getAssociatedLabelText(r) || r.value, [val]);
+            if (chosen) {
+              setNativeChecked(chosen, true);
+              dispatchFrameworkEvents(chosen, settings.triggerEvents);
+              filledCount++;
+            }
+          } else if (item.kind === 'aria-radio') {
+            const chosen = matchOptionByText(item.radios, (r) => r.getAttribute('aria-label') || r.textContent, [val]);
+            if (chosen) {
+              chosen.click();
+              filledCount++;
+            }
+          } else {
+            if (item.meta.isContentEditable) {
+              item.el.focus();
+              item.el.textContent = val;
+              dispatchFrameworkEvents(item.el, settings.triggerEvents);
+            } else {
+              applyTextValue(item.el, val, settings);
+            }
+            langCounts[item.lang]++;
+            filledCount++;
+          }
+
+          if (remember) {
+            if (matcher.getQuestionKey) {
+              const qKey = matcher.getQuestionKey(item.meta);
+              if (qKey) {
+                newSavedAnswers[qKey] = val;
+                const rawQ = item.meta.label || item.meta.nearbyText || item.meta.placeholder || item.meta.ariaLabel || item.meta.name || item.meta.id || qKey;
+                newSavedQuestionMeta[qKey] = rawQ;
+                savedAny = true;
+              }
+            }
+            const inferredType = item.matchedRule?.type || (item.aiHint?.fieldType && item.aiHint.fieldType !== 'unknown' ? item.aiHint.fieldType : null);
+            if (inferredType && Object.prototype.hasOwnProperty.call(newCustomProfile, inferredType)) {
+              newCustomProfile[inferredType] = val;
+              savedProfileAny = true;
+            }
+          }
+        }
+      }
+
+      if ((savedAny || savedProfileAny) && storage?.saveSettings) {
+        const patch = {};
+        if (savedAny) {
+          patch.savedAnswers = newSavedAnswers;
+          patch.savedQuestionMeta = newSavedQuestionMeta;
+        }
+        if (savedProfileAny) patch.customProfile = newCustomProfile;
+        storage.saveSettings(patch).catch(() => {});
       }
     }
 
@@ -616,14 +736,16 @@
     if (val === null || val === undefined || val === '') {
       if (settings.askForUnknownFields === false) return { filledCount: 0 };
       const { answers, remember } = await promptUnknownFieldsModal([{ el, meta, lang, index: 0 }]);
-      const userAns = answers.get(0);
+      const userAns = answers.get('0');
       if (!userAns || !userAns.trim()) return { filledCount: 0 };
       val = userAns.trim();
       if (remember && matcher.getQuestionKey && storage?.saveSettings) {
         const qKey = matcher.getQuestionKey(meta);
         if (qKey) {
+          const rawQ = meta.label || meta.nearbyText || meta.placeholder || meta.ariaLabel || meta.name || meta.id || qKey;
           storage.saveSettings({
-            savedAnswers: { ...(settings.savedAnswers || {}), [qKey]: val }
+            savedAnswers: { ...(settings.savedAnswers || {}), [qKey]: val },
+            savedQuestionMeta: { ...(settings.savedQuestionMeta || {}), [qKey]: rawQ }
           }).catch(() => {});
         }
       }
@@ -692,9 +814,11 @@
         const rowsHtml = unknownItems
           .map((item) => {
             const qText = item.meta.label || item.meta.nearbyText || item.meta.placeholder || item.meta.name || 'Unknown Field';
-            const choices = matcher.extractQuickChoices ? matcher.extractQuickChoices(qText, item.lang) : [];
+            const baseChoices = Array.isArray(item.choiceOptions) && item.choiceOptions.length
+              ? item.choiceOptions
+              : (matcher.extractQuickChoices ? matcher.extractQuickChoices(qText, item.lang) : []);
             const aiSug = item.aiHint?.suggestedAnswer || '';
-            const chips = [...choices];
+            const chips = [...baseChoices];
             if (aiSug && !chips.includes(aiSug)) chips.push(aiSug);
 
             const chipsHtml = chips.length
@@ -816,7 +940,7 @@
           if (submit) {
             for (const inp of inputs) {
               if (inp.value.trim()) {
-                answers.set(Number(inp.dataset.idx), inp.value.trim());
+                answers.set(String(inp.dataset.idx), inp.value.trim());
               }
             }
           }

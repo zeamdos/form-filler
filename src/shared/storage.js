@@ -89,6 +89,10 @@
       savedAnswers: {
         ...(defaults.settings.savedAnswers || {}),
         ...(savedSettings.savedAnswers || {})
+      },
+      savedQuestionMeta: {
+        ...(defaults.settings.savedQuestionMeta || {}),
+        ...(savedSettings.savedQuestionMeta || {})
       }
     }, defaults, Array.isArray(savedSettings.profiles) && savedSettings.profiles.length > 0);
 
@@ -113,6 +117,14 @@
       for (const def of defaults.rules) {
         if (!seenIds.has(def.id)) rules.push(def);
       }
+      // Ensure generic name fallback stays below specific rules (company, city, etc.)
+      const genIdx = rules.findIndex((r) => r.id === 'rule-generic-name');
+      const compIdx = rules.findIndex((r) => r.id === 'rule-company');
+      if (genIdx >= 0 && compIdx >= 0 && genIdx < compIdx) {
+        const [genRule] = rules.splice(genIdx, 1);
+        const subjIdx = rules.findIndex((r) => r.id === 'rule-subject');
+        rules.splice(subjIdx >= 0 ? subjIdx + 1 : rules.length, 0, genRule);
+      }
     }
 
     return { settings, rules };
@@ -127,7 +139,10 @@
       _updatedAt: Date.now(),
       savedAnswers: partialSettings.savedAnswers !== undefined
         ? partialSettings.savedAnswers
-        : current.settings.savedAnswers
+        : current.settings.savedAnswers,
+      savedQuestionMeta: partialSettings.savedQuestionMeta !== undefined
+        ? partialSettings.savedQuestionMeta
+        : current.settings.savedQuestionMeta
     };
 
     // Keep active profile's data and customProfile in sync

@@ -42,6 +42,7 @@
     fillCustomComboboxes: true,
     askForUnknownFields: true,
     savedAnswers: {},
+    savedQuestionMeta: {},
     aiMode: 'hybrid', // 'local' | 'hybrid'
     aiProvider: 'gemini', // 'gemini' | 'openai'
     geminiApiKey: '',
@@ -164,14 +165,6 @@
       name: 'Last / Grandfather Name',
       type: 'lastName',
       matchers: ['lastname', 'lname', 'surname', 'familyname', 'grandfathername', 'የአያትስም', 'የቤተሰብስም', 'የመጨረሻስም'],
-      enabled: true,
-      language: 'auto'
-    },
-    {
-      id: 'rule-generic-name',
-      name: 'Generic Name',
-      type: 'fullName',
-      matchers: ['name', 'ስም'],
       enabled: true,
       language: 'auto'
     },
@@ -340,6 +333,14 @@
       name: 'Subject / Title',
       type: 'subject',
       matchers: ['subject', 'title', 'headline', 'topic', 'reason', 'ርዕስ', 'ጉዳዩ'],
+      enabled: true,
+      language: 'auto'
+    },
+    {
+      id: 'rule-generic-name',
+      name: 'Generic Name',
+      type: 'fullName',
+      matchers: ['name', 'ስም'],
       enabled: true,
       language: 'auto'
     },

@@ -458,32 +458,41 @@
       return;
     }
 
+    const metaMap = state.settings.savedQuestionMeta || {};
+
     for (const [key, val] of entries) {
+      const displayQ = metaMap[key] || key;
       const row = document.createElement('div');
       row.className = 'rule-item';
 
       const info = document.createElement('div');
       info.className = 'rule-info';
-      info.innerHTML = `<strong>${escapeHtml(key)}</strong><span class="rule-matchers">${escapeHtml(val)}</span>`;
+      info.innerHTML = `<strong>${escapeHtml(displayQ)}</strong><span class="rule-matchers">${escapeHtml(val)}</span>`;
 
       const actions = document.createElement('div');
       actions.className = 'rule-actions';
 
       const editBtn = makeBtn('Edit', async () => {
-        const next = window.prompt(`Edit saved answer for "${key}":`, val);
+        const next = window.prompt(`Edit saved answer for "${displayQ}":`, val);
         if (next === null) return;
         const updatedMap = { ...(state.settings.savedAnswers || {}) };
+        const updatedMeta = { ...(state.settings.savedQuestionMeta || {}) };
         if (next.trim()) updatedMap[key] = next.trim();
-        else delete updatedMap[key];
-        state.settings = await storage.saveSettings({ savedAnswers: updatedMap });
+        else {
+          delete updatedMap[key];
+          delete updatedMeta[key];
+        }
+        state.settings = await storage.saveSettings({ savedAnswers: updatedMap, savedQuestionMeta: updatedMeta });
         renderSavedAnswers();
         showToast('Saved answer updated');
       });
 
       const delBtn = makeBtn('Delete', async () => {
         const updatedMap = { ...(state.settings.savedAnswers || {}) };
+        const updatedMeta = { ...(state.settings.savedQuestionMeta || {}) };
         delete updatedMap[key];
-        state.settings = await storage.saveSettings({ savedAnswers: updatedMap });
+        delete updatedMeta[key];
+        state.settings = await storage.saveSettings({ savedAnswers: updatedMap, savedQuestionMeta: updatedMeta });
         renderSavedAnswers();
         showToast('Saved answer deleted');
       });

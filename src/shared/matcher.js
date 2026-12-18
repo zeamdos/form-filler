@@ -83,6 +83,21 @@
     'url': 'url'
   };
 
+  /**
+   * Splits identifiers (camelCase, snake_case, kebab-case, spaces) into lowercase words
+   * so short tokens like "age" or "city" match whole words ("your age", "city_name")
+   * without false-matching inside "language", "message", or "ethnicity".
+   */
+  function tokenizeWords(str) {
+    if (!str || typeof str !== 'string') return [];
+    return str
+      .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+      .toLowerCase()
+      .replace(/[^\p{L}\p{N}\s]/gu, ' ')
+      .split(/\s+/)
+      .filter(Boolean);
+  }
+
   function matchRule(fieldMeta, rules) {
     const autocomplete = (fieldMeta.autocomplete || '').trim().toLowerCase();
     if (autocomplete && AUTOCOMPLETE_MAP[autocomplete]) {
@@ -93,16 +108,19 @@
       fieldMeta.label,
       fieldMeta.placeholder,
       fieldMeta.ariaLabel,
-      fieldMeta.nearbyText,
       fieldMeta.name,
       fieldMeta.id,
       fieldMeta.title
     ].filter(Boolean);
 
+    const nearbyRaw = [fieldMeta.nearbyText].filter(Boolean);
     const secondaryRaw = [fieldMeta.className].filter(Boolean);
 
     function findMatchingRule(rawList) {
+      if (!rawList.length) return null;
       const normalizedCandidates = rawList.map(normalizeToken).filter(Boolean);
+      const wordLists = rawList.map(tokenizeWords);
+
       for (const rule of rules || []) {
         if (!rule || rule.enabled === false) continue;
         const matchers = Array.isArray(rule.matchers) ? rule.matchers : [];
@@ -128,20 +146,28 @@
           const normMatcher = normalizeToken(m);
           if (!normMatcher) continue;
 
-          // Avoid overly aggressive single-char match unless exact token match
-          if (normMatcher.length <= 2) {
-            if (normalizedCandidates.some((c) => c === normMatcher)) {
+          // 1. Exact full-token match (e.g. "age" === "age", "q" === "q")
+          if (normalizedCandidates.some((c) => c === normMatcher)) {
+            return rule;
+          }
+
+          // 2. Whole-word match inside split words (only for >= 2 char matchers so "q" doesn't match "weird_q_1")
+          if (normMatcher.length >= 2 && wordLists.some((words) => words.includes(normMatcher))) {
+            return rule;
+          }
+
+          // 3. Substring match only for longer compound tokens (>= 6 chars) or Ethiopic script
+          if (normMatcher.length >= 6 || /[\u1200-\u137F]/.test(normMatcher)) {
+            if (normalizedCandidates.some((c) => c.includes(normMatcher))) {
               return rule;
             }
-          } else if (normalizedCandidates.some((c) => c.includes(normMatcher))) {
-            return rule;
           }
         }
       }
       return null;
     }
 
-    return findMatchingRule(primaryRaw) || findMatchingRule(secondaryRaw);
+    return findMatchingRule(primaryRaw) || findMatchingRule(nearbyRaw) || findMatchingRule(secondaryRaw);
   }
 
   function generatePassword(length = 12) {
@@ -365,9 +391,92 @@
     return normalizeToken(raw);
   }
 
+  const QUESTION_STOPWORDS = new Set([
+    'what', 'is', 'are', 'your', 'you', 'the', 'a', 'an', 'of', 'in', 'on', 'for', 'to', 'do',
+    'does', 'did', 'have', 'has', 'can', 'will', 'would', 'or', 'and', 'please', 'enter', 'select', 'choose',
+    'tell', 'us', 'about', 'current', 'highest', 'level', 'type', 'write', 'here', 'required',
+    'optional', 'ምንድን', 'ነው', 'ናት', 'ነዎት', 'ወይስ', 'ና', 'የእርስዎ', 'እርስዎ', 'እባክዎ', 'ያስገቡ', 'ይምረጡ'
+  ]);
+
+  const CONCEPT_MAP = {
+    education: 'c_edu', educational: 'c_edu', degree: 'c_edu', school: 'c_edu',
+    university: 'c_edu', college: 'c_edu', academic: 'c_edu', qualification: 'c_edu',
+    study: 'c_edu', major: 'c_edu', ትምህርት: 'c_edu', ዲግሪ: 'c_edu', ዩኒቨርሲቲ: 'c_edu',
+    student: 'c_workstatus', employed: 'c_workstatus', occupation: 'c_workstatus',
+    status: 'c_workstatus', employment: 'c_workstatus', ተማሪ: 'c_workstatus', ሠራተኛ: 'c_workstatus',
+    experience: 'c_exp', years: 'c_exp', background: 'c_exp', ልምድ: 'c_exp',
+    skill: 'c_skill', skills: 'c_skill', technologies: 'c_skill', expertise: 'c_skill', ክህሎት: 'c_skill', ችሎታ: 'c_skill',
+    available: 'c_avail', availability: 'c_avail', start: 'c_avail', ዝግጁ: 'c_avail',
+    salary: 'c_salary', compensation: 'c_salary', pay: 'c_salary', expected: 'c_salary', ደመወዝ: 'c_salary',
+    gender: 'c_gender', sex: 'c_gender', ጾታ: 'c_gender',
+    marital: 'c_marital', married: 'c_marital', single: 'c_marital', ጋብቻ: 'c_marital',
+    motivation: 'c_why', why: 'c_why', reason: 'c_why', join: 'c_why', purpose: 'c_why', ለምን: 'c_why', ምክንያት: 'c_why',
+    hear: 'c_referral', referral: 'c_referral', source: 'c_referral', found: 'c_referral', እንዴት: 'c_referral'
+  };
+
+  function extractConceptTokens(text) {
+    const cleaned = String(text || '')
+      .toLowerCase()
+      .replace(/[^\p{L}\p{N}\s]/gu, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+    if (!cleaned) return new Set();
+    const tokens = new Set();
+    for (const raw of cleaned.split(' ')) {
+      if (!raw || QUESTION_STOPWORDS.has(raw)) continue;
+      tokens.add(CONCEPT_MAP[raw] || raw);
+    }
+    return tokens;
+  }
+
+  function charTrigrams(str) {
+    const norm = normalizeToken(str);
+    if (norm.length < 3) return new Set(norm ? [norm] : []);
+    const grams = new Set();
+    for (let i = 0; i <= norm.length - 3; i++) {
+      grams.add(norm.slice(i, i + 3));
+    }
+    return grams;
+  }
+
+  function jaccardSet(a, b) {
+    if (!a.size || !b.size) return 0;
+    let inter = 0;
+    for (const x of a) {
+      if (b.has(x)) inter++;
+    }
+    if (inter === 0) return 0;
+    return inter / (a.size + b.size - inter);
+  }
+
+  function computeQuestionSimilarity(q1, q2) {
+    const t1 = extractConceptTokens(q1);
+    const t2 = extractConceptTokens(q2);
+    if (!t1.size || !t2.size) return 0;
+
+    // Prevent different-intent questions (e.g. "Why join university?" vs "Education level?") from colliding
+    if (t1.has('c_why') !== t2.has('c_why')) return 0;
+
+    const tokenSim = jaccardSet(t1, t2);
+    let overlap = 0;
+    for (const x of t1) {
+      if (t2.has(x)) overlap++;
+    }
+    const minLen = Math.min(t1.size, t2.size);
+    const containSim = minLen > 0 ? overlap / minLen : 0;
+    const conceptScore = tokenSim * 0.65 + containSim * 0.35;
+    const ethRe = /[\u1200-\u137F]/;
+    if (ethRe.test(q1) !== ethRe.test(q2)) {
+      return conceptScore;
+    }
+    const triSim = jaccardSet(charTrigrams(q1), charTrigrams(q2));
+    return conceptScore * 0.75 + triSim * 0.25;
+  }
+
   function getSavedAnswer(fieldMeta, settings, targetLang = null) {
     const saved = settings?.savedAnswers;
     if (!saved || typeof saved !== 'object') return null;
+    const metaMap = settings?.savedQuestionMeta || {};
     const candidates = [
       fieldMeta?.label,
       fieldMeta?.nearbyText,
@@ -376,12 +485,36 @@
       fieldMeta?.name,
       fieldMeta?.id
     ].filter(Boolean);
+
+    // 1. Exact normalized key match
     for (const c of candidates) {
       const key = normalizeToken(c);
       if (key && typeof saved[key] === 'string' && saved[key].trim()) {
-        const val = saved[key].trim();
-        return adaptProfileValue(val, 'savedAnswer', targetLang);
+        return adaptProfileValue(saved[key].trim(), 'savedAnswer', targetLang);
       }
+    }
+
+    // 2. Semantic / fuzzy match across saved questions
+    const queryText = [fieldMeta?.label, fieldMeta?.nearbyText, fieldMeta?.placeholder, fieldMeta?.ariaLabel]
+      .filter(Boolean)
+      .join(' ')
+      .trim();
+    if (!queryText) return null;
+
+    let bestScore = 0;
+    let bestAnswer = null;
+    for (const [key, ans] of Object.entries(saved)) {
+      if (typeof ans !== 'string' || !ans.trim()) continue;
+      const savedQuestion = metaMap[key] || key;
+      const score = computeQuestionSimilarity(queryText, savedQuestion);
+      if (score > bestScore) {
+        bestScore = score;
+        bestAnswer = ans.trim();
+      }
+    }
+
+    if (bestScore >= 0.55 && bestAnswer) {
+      return adaptProfileValue(bestAnswer, 'savedAnswer', targetLang);
     }
     return null;
   }
@@ -561,6 +694,7 @@
     normalizeToken,
     getQuestionKey,
     getSavedAnswer,
+    computeQuestionSimilarity,
     extractQuickChoices,
     isIgnoredField,
     matchesDomainPattern,

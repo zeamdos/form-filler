@@ -621,3 +621,94 @@ test('multi-profile defaults and storage switching sync customProfile seamlessly
     delete globalThis.chrome;
   }
 });
+
+test('semantic question matching reuses saved answers across different phrasings and languages', () => {
+  const qKeyEdu = matcher.getQuestionKey({ label: 'What is your current education level?' });
+  const qKeyWork = matcher.getQuestionKey({ label: 'Are you a student or employed?' });
+  const settings = {
+    ...DEFAULT_SETTINGS,
+    useCustomProfile: true,
+    noGuessUnknown: true,
+    savedAnswers: {
+      [qKeyEdu]: 'BSc Computer Science Student',
+      [qKeyWork]: 'Student'
+    },
+    savedQuestionMeta: {
+      [qKeyEdu]: 'What is your current education level?',
+      [qKeyWork]: 'Are you a student or employed?'
+    }
+  };
+
+  // Rephrased English education question
+  assert.equal(
+    matcher.generateValueForField(
+      { tagName: 'input', type: 'text', label: 'Highest level of education?' },
+      'en',
+      settings,
+      DEFAULT_RULES,
+      {}
+    ),
+    'BSc Computer Science Student'
+  );
+
+  // Cross-language Amharic phrasing for student/employed status auto-converts answer to Amharic
+  assert.equal(
+    matcher.generateValueForField(
+      { tagName: 'input', type: 'text', label: 'ተማሪ ነዎት ወይስ ሠራተኛ?' },
+      'am',
+      settings,
+      DEFAULT_RULES,
+      {}
+    ),
+    'ተማሪ'
+  );
+
+  // Unrelated question still returns null (prompts user instead of false-positive match)
+  assert.equal(
+    matcher.generateValueForField(
+      { tagName: 'input', type: 'text', label: 'What is your favorite Ethiopian dish?' },
+      'en',
+      settings,
+      DEFAULT_RULES,
+      {}
+    ),
+    null
+  );
+
+  // Different-intent question ("Why do you want to join our university?") must NOT collide with education level
+  assert.equal(
+    matcher.generateValueForField(
+      { tagName: 'textarea', type: 'textarea', label: 'Why do you want to join our university?' },
+      'en',
+      settings,
+      DEFAULT_RULES,
+      {}
+    ),
+    null
+  );
+
+  // "Company Name" / "የድርጅት ስም" must match rule-company, NOT rule-generic-name (fullName)
+  assert.equal(
+    matcher.matchRule({ name: 'company_name', label: 'Company Name' }, DEFAULT_RULES).type,
+    'company'
+  );
+  assert.equal(
+    matcher.matchRule({ name: 'org', label: 'የድርጅት ስም' }, DEFAULT_RULES).type,
+    'company'
+  );
+
+  // Short matchers like "age" or "city" must NOT false-match inside "Preferred Language", "Message", or "Ethnicity"
+  assert.equal(
+    matcher.matchRule({ name: 'preferred_language', label: 'Preferred Language' }, DEFAULT_RULES),
+    null
+  );
+  assert.equal(
+    matcher.matchRule({ name: 'ethnicity', label: 'Ethnicity' }, DEFAULT_RULES),
+    null
+  );
+  // While whole-word "Your Age" or "age" still matches rule-age
+  assert.equal(
+    matcher.matchRule({ name: 'user_age', label: 'Your Age' }, DEFAULT_RULES).type,
+    'age'
+  );
+});
