@@ -193,6 +193,14 @@
       language: 'auto'
     },
     {
+      id: 'rule-zone',
+      name: 'Zone (ዞን)',
+      type: 'zone',
+      matchers: ['zone', 'ዞን'],
+      enabled: true,
+      language: 'auto'
+    },
+    {
       id: 'rule-region',
       name: 'Region / State',
       type: 'region',
@@ -217,10 +225,26 @@
       language: 'auto'
     },
     {
+      id: 'rule-tin',
+      name: 'TIN / Tax ID (ግብር ከፋይ መለያ)',
+      type: 'tin',
+      matchers: ['tin', 'tinnumber', 'taxid', 'vatnumber', 'የግብርከፋይመለያ', 'ቲን'],
+      enabled: true,
+      language: 'auto'
+    },
+    {
+      id: 'rule-license-plate',
+      name: 'License Plate (ታርጋ)',
+      type: 'licensePlate',
+      matchers: ['licenseplate', 'platenumber', 'vehiclenumber', 'ታርጋ', 'የሰሌዳቁጥር'],
+      enabled: true,
+      language: 'auto'
+    },
+    {
       id: 'rule-national-id',
       name: 'National ID / FAN',
       type: 'nationalId',
-      matchers: ['nationalid', 'fayda', 'fan', 'idnumber', 'tin', 'ssn', 'passport', 'መታወቂያ', 'የመታወቂያቁጥር', 'ፋይዳ'],
+      matchers: ['nationalid', 'fayda', 'fan', 'idnumber', 'ssn', 'passport', 'መታወቂያ', 'የመታወቂያቁጥር', 'ፋይዳ'],
       enabled: true,
       language: 'auto'
     },
@@ -245,6 +269,22 @@
       name: 'Full Address',
       type: 'address',
       matchers: ['address', 'fulladdress', 'location', 'አድራሻ', 'መኖሪያአድራሻ'],
+      enabled: true,
+      language: 'auto'
+    },
+    {
+      id: 'rule-bank',
+      name: 'Bank Name (ባንክ)',
+      type: 'bank',
+      matchers: ['bankname', 'bank', 'ባንክ', 'የባንክስም'],
+      enabled: true,
+      language: 'auto'
+    },
+    {
+      id: 'rule-university',
+      name: 'University / College (ዩኒቨርሲቲ)',
+      type: 'university',
+      matchers: ['university', 'college', 'institution', 'campus', 'ዩኒቨርሲቲ', 'ኮሌጅ'],
       enabled: true,
       language: 'auto'
     },
