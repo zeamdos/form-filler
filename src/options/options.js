@@ -434,6 +434,14 @@
     e.target.value = '';
   });
 
+  document.getElementById('btnResetStats')?.addEventListener('click', async () => {
+    if (typeof chrome !== 'undefined' && chrome.storage) {
+      const area = chrome.storage.local || chrome.storage.sync;
+      await new Promise((res) => area.set({ [storage.STORAGE_KEYS.STATS]: { totalFills: 0, totalFields: 0 } }, res));
+    }
+    showToast('Fill stats reset');
+  });
+
   document.getElementById('btnReset').addEventListener('click', async () => {
     state = await storage.resetAll();
     populateGeneralForm(state.settings);
