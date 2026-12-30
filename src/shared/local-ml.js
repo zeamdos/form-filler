@@ -37,7 +37,9 @@
       'ye tewelid qen lidet qen edme tsota zegnet',
       'ye metawokia qutr fayda yetetegami sim yilef qal',
       'sileraswo achir meglecha kihilote lemin mekelakel yifeligalu',
-      'yetemhirt dereja yegil mereja memezgebia qits'
+      'yetemhirt dereja yegil mereja memezgebia qits',
+      'ye gibir kefay meleya tin targa ye bank sim university',
+      'ye bank hisab qutr ye serategna meleya'
     ]
   };
 
