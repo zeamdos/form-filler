@@ -121,6 +121,38 @@
       language: 'auto'
     },
     {
+      id: 'rule-telegram',
+      name: 'Telegram Handle',
+      type: 'telegram',
+      matchers: ['telegram', 'telegramhandle', 'tme', 'ቴሌግራም'],
+      enabled: true,
+      language: 'auto'
+    },
+    {
+      id: 'rule-linkedin',
+      name: 'LinkedIn Profile',
+      type: 'linkedin',
+      matchers: ['linkedin', 'linkedinurl', 'ሊንክድኢን'],
+      enabled: true,
+      language: 'auto'
+    },
+    {
+      id: 'rule-github',
+      name: 'GitHub Profile',
+      type: 'github',
+      matchers: ['github', 'githuburl', 'gitprofile'],
+      enabled: true,
+      language: 'auto'
+    },
+    {
+      id: 'rule-salary',
+      name: 'Salary / Amount',
+      type: 'salary',
+      matchers: ['salary', 'expectedsalary', 'income', 'budget', 'amount', 'price', 'ደመወዝ', 'ገቢ', 'መጠን', 'ዋጋ'],
+      enabled: true,
+      language: 'auto'
+    },
+    {
       id: 'rule-url',
       name: 'Website / URL',
       type: 'url',
