@@ -225,6 +225,30 @@
       language: 'auto'
     },
     {
+      id: 'rule-card-cvv',
+      name: 'Card CVV / CVC (QA Test)',
+      type: 'cardCvv',
+      matchers: ['cvv', 'cvc', 'cardcode', 'securitycode'],
+      enabled: true,
+      language: 'en'
+    },
+    {
+      id: 'rule-card-expiry',
+      name: 'Card Expiry (MM/YY)',
+      type: 'cardExpiry',
+      matchers: ['cardexpiry', 'expdate', 'expirationdate', 'expirydate', 'mmyy'],
+      enabled: true,
+      language: 'en'
+    },
+    {
+      id: 'rule-card-number',
+      name: 'Card Number (QA Test)',
+      type: 'cardNumber',
+      matchers: ['cardnumber', 'ccnumber', 'creditcard', 'debitcard', 'የካርድቁጥር'],
+      enabled: true,
+      language: 'en'
+    },
+    {
       id: 'rule-tin',
       name: 'TIN / Tax ID (ግብር ከፋይ መለያ)',
       type: 'tin',
