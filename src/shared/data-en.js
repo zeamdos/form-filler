@@ -37,6 +37,16 @@
     'Horizon Digital', 'Summit Analytics', 'Veridian Solutions', 'CoreBridge Inc.'
   ];
 
+  const BANKS = [
+    'Commercial Bank of Ethiopia', 'Awash Bank', 'Dashen Bank', 'Bank of Abyssinia',
+    'Zemen Bank', 'Chase Bank', 'Bank of America', 'Citibank'
+  ];
+
+  const UNIVERSITIES = [
+    'Addis Ababa University', 'Stanford University', 'MIT', 'University of Oxford',
+    'Bahir Dar University', 'Jimma University', 'UC Berkeley', 'University of Toronto'
+  ];
+
   const JOB_TITLES = [
     'Senior Software Engineer', 'Product Manager', 'QA Automation Lead',
     'UX Designer', 'Data Analyst', 'Solutions Architect', 'Operations Manager'
@@ -149,6 +159,8 @@
         return `Ward ${randInt(1, 20)}`;
       case 'region':
         return pick(REGIONS);
+      case 'zone':
+        return `Zone ${randInt(1, 12)}`;
       case 'country':
         return pick(COUNTRIES);
       case 'zipCode':
@@ -159,10 +171,18 @@
         return `${randInt(100, 9899)} ${pick(STREETS)}, ${pick(CITIES)}, ${pick(REGIONS)} ${randInt(10001, 99950)}`;
       case 'company':
         return pick(COMPANIES);
+      case 'bank':
+        return pick(BANKS);
+      case 'university':
+        return pick(UNIVERSITIES);
       case 'jobTitle':
         return pick(JOB_TITLES);
       case 'nationalId':
         return `ID-${randInt(10000000, 99999999)}`;
+      case 'tin':
+        return `${randInt(10, 99)}-${randInt(1000000, 9999999)}`;
+      case 'licensePlate':
+        return `AA-${randInt(1, 3)}-${String.fromCharCode(65 + randInt(0, 25))}${randInt(10000, 99999)}`;
       case 'age':
         return String(randInt(20, 58));
       case 'subject':
