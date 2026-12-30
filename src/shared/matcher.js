@@ -190,6 +190,31 @@
     return primaryMatch || findMatchingRule(nearbyRaw) || findMatchingRule(secondaryRaw);
   }
 
+  function generateLuhnTestCard(prefix = '4111') {
+    let digits = prefix.split('').map(Number);
+    while (digits.length < 15) {
+      digits.push(Math.floor(Math.random() * 10));
+    }
+    let sum = 0;
+    for (let i = 0; i < 15; i++) {
+      let d = digits[14 - i];
+      if (i % 2 === 0) {
+        d *= 2;
+        if (d > 9) d -= 9;
+      }
+      sum += d;
+    }
+    const check = (10 - (sum % 10)) % 10;
+    digits.push(check);
+    return digits.join('');
+  }
+
+  function generateCardExpiry() {
+    const mm = String(Math.floor(Math.random() * 12) + 1).padStart(2, '0');
+    const yy = String((new Date().getFullYear() + 3) % 100).padStart(2, '0');
+    return `${mm}/${yy}`;
+  }
+
   function generatePassword(length = 12) {
     const len = Math.max(8, Math.min(32, Number(length) || 12));
     const upper = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
@@ -715,6 +740,12 @@
         value = profDate || savedAns || (settings.useCustomProfile && settings.noGuessUnknown ? null : generateDateInRange(fieldMeta.min, fieldMeta.max, rule.type === 'birthDate'));
       } else if (rule.type === 'ethiopianDate') {
         value = savedAns || (settings.useCustomProfile && settings.noGuessUnknown ? null : dataAm.generate('ethiopianDate', settings, activePersona));
+      } else if (rule.type === 'cardNumber') {
+        value = generateLuhnTestCard('4111');
+      } else if (rule.type === 'cardCvv') {
+        value = String(Math.floor(Math.random() * 900) + 100);
+      } else if (rule.type === 'cardExpiry') {
+        value = generateCardExpiry();
       } else {
         const profVal = getCustomProfileValue(rule.type, settings, effectiveLang);
         if (profVal) {
