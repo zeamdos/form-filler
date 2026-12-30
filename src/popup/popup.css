@@ -236,6 +236,16 @@ body {
   text-decoration: underline;
 }
 
+.stats-badge {
+  font-size: 11px;
+  color: var(--muted);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  padding: 2px 7px;
+  border-radius: 999px;
+  align-self: center;
+}
+
 .hidden {
   display: none !important;
 }
