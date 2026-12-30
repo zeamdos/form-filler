@@ -835,3 +835,11 @@ test('QA test credit card is Luhn-valid and CVV/expiry match expected formats', 
   const exp = matcher.generateValueForField({ tagName: 'input', type: 'text', name: 'cardExpiry' }, 'en', DEFAULT_SETTINGS, DEFAULT_RULES, {});
   assert.match(exp, /^(0[1-9]|1[0-2])\/\d{2}$/);
 });
+
+test('detector strips Amharic/English boilerplate and identifies Amharic interrogatives', () => {
+  const cleaned = detector.stripBoilerplate('ስም * Required (ምረጥ)');
+  assert.equal(cleaned.includes('Required'), false);
+  assert.equal(cleaned.includes('ምረጥ'), false);
+  assert.equal(detector.hasAmharicQuestion('ክህሎትዎ ምን ይመስላል?'), true);
+  assert.equal(detector.hasAmharicQuestion('First Name'), false);
+});
