@@ -239,6 +239,13 @@
         return pick(JOB_TITLES);
       case 'nationalId':
         return `FAN-${randInt(1000000000, 9999999999)}`;
+      case 'tin':
+        return String(randInt(1000000000, 9999999999));
+      case 'licensePlate': {
+        const codes = ['አአ', 'ኦሮ', 'አማ', 'ደቡ', 'ኢት'];
+        const letters = ['A', 'B', 'C'];
+        return `${pick(codes)}-${randInt(1, 3)}-${pick(letters)}${randInt(10000, 99999)}`;
+      }
       case 'age':
         return String(randInt(20, 58));
       case 'subject':
