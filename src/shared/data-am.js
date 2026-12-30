@@ -58,7 +58,13 @@
 
   const REGIONS = [
     'አዲስ አበባ', 'ኦሮሚያ', 'አማራ', 'ሲዳማ', 'ትግራይ',
-    'ደቡብ ኢትዮጵያ', 'ማዕከላዊ ኢትዮጵያ', 'ሶማሌ', 'አፋር', 'ድሬዳዋ'
+    'ደቡብ ኢትዮጵያ', 'ማዕከለኛ ኢትዮጵያ', 'ሶማሌ', 'አፋር', 'ድሬዳዋ',
+    'ቤኒሻንጉል ጉሙዝ', 'ጋምቤላ', 'ሐረሪ', 'ደቡብ ምዕራብ ኢትዮጵያ'
+  ];
+
+  const ZONES = [
+    'ምስራቅ ሸዋ', 'ምዕራብ ጎጃም', 'ደቡብ ወሎ', 'ሰሜን ሸዋ',
+    'ጅማ ዞን', 'ምዕራብ አርሲ', 'ሰሜን ጎንደር', 'ጌዴኦ ዞን', 'ሀዲያ ዞን'
   ];
 
   const STREETS = [
@@ -213,6 +219,8 @@
         return `ቀበሌ ${String(randInt(1, 22)).padStart(2, '0')}`;
       case 'region':
         return pick(REGIONS);
+      case 'zone':
+        return pick(ZONES);
       case 'country':
         return 'ኢትዮጵያ';
       case 'zipCode':
@@ -264,6 +272,7 @@
     CITIES,
     SUBCITIES,
     REGIONS,
+    ZONES,
     STREETS,
     COMPANIES,
     BANKS,
