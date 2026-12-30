@@ -68,7 +68,19 @@
 
   const COMPANIES = [
     'ኢትዮ ቴሌኮም', 'የኢትዮጵያ ንግድ ባንክ', 'አቢሲኒያ ባንክ', 'ዳሽን ባንክ',
-    'የኢትዮጵያ አየር መንገድ', 'አዋሽ ባንክ', 'ብርታት ቴክኖሎጂ', 'አዲስ ዲጂታል ሶሉሽንስ'
+    'የኢትዮጵያ አየር መንገድ', 'አዋሽ ባንክ', 'ብርታት ቴክኖሎጂ', 'አዲስ ዲጂታል ሶሉሽንስ',
+    'ሳፋሪኮም ኢትዮጵያ', 'ንብ ኢንተርናሽናል ባንክ', 'ዘመን ባንክ', 'ኅብረት ባንክ'
+  ];
+
+  const BANKS = [
+    'የኢትዮጵያ ንግድ ባንክ (CBE)', 'አዋሽ ባንክ', 'ዳሽን ባንክ', 'አቢሲኒያ ባንክ',
+    'ዘመን ባንክ', 'ኅብረት ባንክ', 'ንብ ባንክ', 'ኦሮሚያ ባንክ', 'ብርሃን ባንክ'
+  ];
+
+  const UNIVERSITIES = [
+    'አዲስ አበባ ዩኒቨርሲቲ', 'ባህር ዳር ዩኒቨርሲቲ', 'ጅማ ዩኒቨርሲቲ', 'ሀዋሳ ዩኒቨርሲቲ',
+    'መቀሌ ዩኒቨርሲቲ', 'ጎንደር ዩኒቨርሲቲ', 'አዳማ ሳይንስና ቴክኖሎጂ ዩኒቨርሲቲ',
+    'አዲስ አበባ ሳይንስና ቴክኖሎጂ ዩኒቨርሲቲ', 'አርባ ምንጭ ዩኒቨርሲቲ', 'ሐረማያ ዩኒቨርሲቲ'
   ];
 
   const JOB_TITLES = [
@@ -211,6 +223,10 @@
         return `${pick(SUBCITIES)} ክ/ከተማ፣ ወረዳ ${randInt(1, 14)}፣ ${pick(CITIES)}`;
       case 'company':
         return pick(COMPANIES);
+      case 'bank':
+        return pick(BANKS);
+      case 'university':
+        return pick(UNIVERSITIES);
       case 'jobTitle':
         return pick(JOB_TITLES);
       case 'nationalId':
@@ -250,6 +266,8 @@
     REGIONS,
     STREETS,
     COMPANIES,
+    BANKS,
+    UNIVERSITIES,
     JOB_TITLES,
     SUBJECTS,
     SENTENCES,
