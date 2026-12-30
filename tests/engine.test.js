@@ -843,3 +843,13 @@ test('detector strips Amharic/English boilerplate and identifies Amharic interro
   assert.equal(detector.hasAmharicQuestion('ክህሎትዎ ምን ይመስላል?'), true);
   assert.equal(detector.hasAmharicQuestion('First Name'), false);
 });
+
+test('transliteration dictionary maps expanded Ethiopian cities, roles, and social handles', () => {
+  const transliterate = require('../src/shared/transliterate');
+  assert.equal(transliterate.toAmharic('Arba Minch'), 'አርባ ምንጭ');
+  assert.equal(transliterate.toAmharic('Engineer'), 'መሐንዲስ');
+  assert.equal(transliterate.toEnglish('አሶሳ'), 'Asosa');
+
+  const tg = matcher.generateValueForField({ tagName: 'input', type: 'text', name: 'telegram' }, 'am', DEFAULT_SETTINGS, DEFAULT_RULES, {});
+  assert.match(tg, /^@[a-z0-9_]+$/i);
+});
