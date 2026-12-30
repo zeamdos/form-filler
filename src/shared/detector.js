@@ -156,9 +156,15 @@
     return detectLanguageWithConfidence(fieldMeta, scopeContext, mode).lang;
   }
 
+  function hasAmharicQuestion(text) {
+    if (!text || typeof text !== 'string') return false;
+    return AM_INTERROGATIVE_RE.test(text);
+  }
+
   const ns = (root.FFEngine = root.FFEngine || {});
   ns.detector = {
     hasEthiopic,
+    hasAmharicQuestion,
     stripBoilerplate,
     countEthiopicStats,
     isAmharicLangTag,
