@@ -85,6 +85,13 @@
     }
   }
 
+  async function renderStats() {
+    const el = document.getElementById('statsBadge');
+    if (!el || !storage.getStats) return;
+    const stats = await storage.getStats();
+    el.textContent = `${stats.totalFields || 0} filled`;
+  }
+
   async function init() {
     const { settings } = await storage.loadConfig();
     renderActiveLang(settings.languageMode || 'auto');
@@ -93,6 +100,7 @@
     renderProfileSummary(settings);
     renderAIBadge(settings);
     showOnboarding(!settings.profileOnboarded);
+    await renderStats();
   }
 
   async function runOnActiveTab(payload) {
@@ -134,6 +142,7 @@
         else if (am > 0) tag = 'Amharic';
         else if (en > 0) tag = 'English';
         setStatus(count > 0 ? `Filled ${count} field${count === 1 ? '' : 's'} (${tag})` : 'No fillable fields found.');
+        await renderStats();
       }
     } catch (err) {
       setStatus('Could not access this page.', true);
