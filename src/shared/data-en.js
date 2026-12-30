@@ -185,6 +185,15 @@
         return `AA-${randInt(1, 3)}-${String.fromCharCode(65 + randInt(0, 25))}${randInt(10000, 99999)}`;
       case 'age':
         return String(randInt(20, 58));
+      case 'salary':
+      case 'amount':
+        return String(randInt(45, 165) * 1000);
+      case 'telegram':
+        return `@${p.username.replace('.', '_')}`;
+      case 'linkedin':
+        return `https://www.linkedin.com/in/${p.first.toLowerCase()}-${p.last.toLowerCase()}`;
+      case 'github':
+        return `https://github.com/${p.first.toLowerCase()}-${p.last.toLowerCase()}`;
       case 'subject':
         return pick(SUBJECTS);
       case 'education':
