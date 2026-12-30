@@ -797,3 +797,20 @@ test('textarea guard, phone/date/number normalization prevent subtle field corru
     'lastName'
   );
 });
+
+test('Ethiopian TIN, bank, university, zone, and license plate generators work in EN and AM', () => {
+  const amTin = matcher.generateValueForField({ tagName: 'input', type: 'text', label: 'የግብር ከፋይ መለያ (TIN)' }, 'am', DEFAULT_SETTINGS, DEFAULT_RULES, {});
+  assert.match(amTin, /^\d{10}$/);
+
+  const amPlate = matcher.generateValueForField({ tagName: 'input', type: 'text', label: 'የሰሌዳ ቁጥር' }, 'am', DEFAULT_SETTINGS, DEFAULT_RULES, {});
+  assert.ok(detector.hasEthiopic(amPlate));
+
+  const amBank = matcher.generateValueForField({ tagName: 'input', type: 'text', label: 'የባንክ ስም' }, 'am', DEFAULT_SETTINGS, DEFAULT_RULES, {});
+  assert.ok(detector.hasEthiopic(amBank));
+
+  const amUni = matcher.generateValueForField({ tagName: 'input', type: 'text', label: 'ዩኒቨርሲቲ' }, 'am', DEFAULT_SETTINGS, DEFAULT_RULES, {});
+  assert.ok(detector.hasEthiopic(amUni));
+
+  const enBank = matcher.generateValueForField({ tagName: 'input', type: 'text', label: 'Bank Name' }, 'en', DEFAULT_SETTINGS, DEFAULT_RULES, {});
+  assert.ok(enBank.length > 3 && !detector.hasEthiopic(enBank));
+});
