@@ -3,7 +3,7 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $distDir = Join-Path $root 'dist'
 $stagingDir = Join-Path $distDir 'staging'
-$zipPath = Join-Path $distDir 'bilingual-form-filler-v1.0.0.zip'
+$zipPath = Join-Path $distDir 'bilingual-form-filler-v1.1.0.zip'
 
 if (Test-Path $stagingDir) { Remove-Item -Recurse -Force $stagingDir }
 if (Test-Path $zipPath) { Remove-Item -Force $zipPath }

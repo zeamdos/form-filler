@@ -1,6 +1,6 @@
 {
   "name": "bilingual-form-filler",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Fake Filler-style Chrome/Edge Manifest V3 extension with automatic English and Amharic (አማርኛ) form filling.",
   "scripts": {
     "test": "node --test tests/engine.test.js",
