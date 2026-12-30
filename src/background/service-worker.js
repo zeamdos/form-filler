@@ -28,6 +28,12 @@ function createContextMenus() {
       contexts: ['page', 'editable', 'selection']
     });
     chrome.contextMenus.create({
+      id: 'ff-fill-empty',
+      parentId: 'ff-root',
+      title: 'Fill Empty Fields Only',
+      contexts: ['page', 'editable', 'selection']
+    });
+    chrome.contextMenus.create({
       id: 'ff-fill-am',
       parentId: 'ff-root',
       title: 'Fill All Forms in Amharic (በአማርኛ ሙላ)',
@@ -61,6 +67,12 @@ function createContextMenus() {
       id: 'ff-sep-2',
       parentId: 'ff-root',
       type: 'separator',
+      contexts: ['page', 'editable']
+    });
+    chrome.contextMenus.create({
+      id: 'ff-undo-fill',
+      parentId: 'ff-root',
+      title: 'Undo Last Fill',
       contexts: ['page', 'editable']
     });
     chrome.contextMenus.create({
@@ -114,10 +126,12 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
 
   const map = {
     'ff-fill-auto': { action: 'FILL_ALL', lang: null },
+    'ff-fill-empty': { action: 'FILL_ALL_EMPTY', lang: null },
     'ff-fill-am': { action: 'FILL_ALL', lang: 'am' },
     'ff-fill-en': { action: 'FILL_ALL', lang: 'en' },
     'ff-fill-form': { action: 'FILL_TARGET_FORM', lang: null },
     'ff-fill-input': { action: 'FILL_TARGET_INPUT', lang: null },
+    'ff-undo-fill': { action: 'UNDO_FILL' },
     'ff-clear-all': { action: 'CLEAR_ALL' }
   };
 
