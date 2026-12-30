@@ -186,6 +186,20 @@
     }
   }
 
+  function highlightElement(el) {
+    if (!el || !el.style) return;
+    try {
+      const prevOutline = el.style.outline;
+      const prevTransition = el.style.transition;
+      el.style.transition = 'outline 0.15s ease';
+      el.style.outline = '2px solid #10b981';
+      setTimeout(() => {
+        el.style.outline = prevOutline;
+        el.style.transition = prevTransition;
+      }, 900);
+    } catch (_) {}
+  }
+
   function applyTextValue(el, value, settings) {
     setNativeValue(el, value);
     dispatchFrameworkEvents(el, settings.triggerEvents);
@@ -199,6 +213,7 @@
         dispatchFrameworkEvents(el, settings.triggerEvents);
       } catch (_) {}
     }
+    highlightElement(el);
   }
 
   function resolveDesiredValues(meta, settings, rules) {
