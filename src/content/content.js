@@ -80,11 +80,11 @@
       }
     }
 
-    return [...new Set(parts)].join(' ').trim();
+    return [...new Set(parts.filter((p) => !isBoilerplateLabel(p)))].join(' ').trim();
   }
 
   function isBoilerplateLabel(txt) {
-    return !txt || /^(\*|required|optional|your answer|choose|select)$/i.test(txt.trim());
+    return !txt || /^(\*|required|optional|your answer|choose|select|enter|type here|select an option)$/i.test(txt.trim());
   }
 
   function getNearbyQuestionText(el) {
@@ -120,6 +120,8 @@
     const closestLangEl = el.closest('[lang]:not(html):not(body)');
     const label = getAssociatedLabelText(el);
     const nearbyText = getNearbyQuestionText(el);
+    const rawAria = el.getAttribute('aria-label') || '';
+    const ariaLabel = isBoilerplateLabel(rawAria) ? '' : rawAria.trim();
     return {
       tagName: el.tagName.toLowerCase(),
       type: el.tagName === 'INPUT' ? (el.type || 'text').toLowerCase() : el.tagName.toLowerCase(),
@@ -127,7 +129,7 @@
       id: el.id || '',
       className: typeof el.className === 'string' ? el.className : '',
       placeholder: el.getAttribute('placeholder') || '',
-      ariaLabel: el.getAttribute('aria-label') || '',
+      ariaLabel,
       title: el.getAttribute('title') || '',
       autocomplete: el.getAttribute('autocomplete') || '',
       lang: el.getAttribute('lang') || closestLangEl?.getAttribute('lang') || '',
@@ -199,28 +201,84 @@
     }
   }
 
-  async function fillCustomCombobox(el) {
-    if (el.getAttribute('aria-disabled') === 'true') return false;
-    try {
-      el.click();
-      await new Promise((r) => setTimeout(r, 60));
+  function resolveDesiredValues(meta, settings, rules) {
+    const desired = [];
+    if (!meta) return desired;
+    const rule = matcher.matchRule(meta, rules);
+    if (settings.useCustomProfile && settings.customProfile && rule?.type && settings.customProfile[rule.type]) {
+      desired.push(settings.customProfile[rule.type]);
+    }
+    const savedAns = matcher.getSavedAnswer?.(meta, settings, null);
+    if (savedAns) desired.push(savedAns);
+    return desired;
+  }
 
-      const controlsId = el.getAttribute('aria-controls') || el.getAttribute('aria-owns');
-      const listbox = controlsId ? document.getElementById(controlsId) : document.querySelector('[role="listbox"]');
-      if (!listbox) return false;
+  function matchOptionByText(options, getLabel, desiredValues) {
+    if (matcher.matchOption) {
+      return matcher.matchOption(options, getLabel, desiredValues);
+    }
+    return null;
+  }
+
+  function getVisibleListboxForCombobox(el) {
+    const controlsId = el.getAttribute('aria-controls') || el.getAttribute('aria-owns');
+    if (controlsId) {
+      const byId = document.getElementById(controlsId);
+      if (byId) return byId;
+    }
+    const listboxes = Array.from(document.querySelectorAll('[role="listbox"]')).filter((lb) => isElementVisible(lb));
+    return listboxes[listboxes.length - 1] || document.querySelector('[role="listbox"]');
+  }
+
+  function triggerOptionClick(el) {
+    if (!el) return;
+    try {
+      el.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+      el.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, cancelable: true }));
+    } catch (_) {}
+    el.click();
+  }
+
+  async function fillCustomCombobox(el, settings, meta, rules) {
+    if (el.getAttribute('aria-disabled') === 'true') return { status: 'skipped' };
+    try {
+      el.focus({ preventScroll: true });
+      el.click();
+      await new Promise((r) => setTimeout(r, 70));
+
+      let listbox = getVisibleListboxForCombobox(el);
+      if (!listbox) {
+        // MUI / Radix / HeadlessUI often open on ArrowDown
+        el.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }));
+        await new Promise((r) => setTimeout(r, 70));
+        listbox = getVisibleListboxForCombobox(el);
+      }
+      if (!listbox) return { status: 'no-listbox' };
 
       const options = Array.from(listbox.querySelectorAll('[role="option"]')).filter(
         (opt) => opt.getAttribute('aria-disabled') !== 'true' && isElementVisible(opt)
       );
-      if (options.length === 0) return false;
+      if (options.length === 0) return { status: 'no-options' };
 
       const valid = options.filter((opt) => !/^(select|choose|--|ምረጥ|ይምረጡ)/i.test((opt.textContent || '').trim()));
       const pool = valid.length > 0 ? valid : options;
-      const chosen = pool[Math.floor(Math.random() * pool.length)];
-      chosen.click();
-      return true;
+      const desired = resolveDesiredValues(meta, settings, rules);
+      let chosen = matchOptionByText(pool, (opt) => opt.getAttribute('aria-label') || opt.textContent, desired);
+
+      if (!chosen && settings.useCustomProfile) {
+        // Close dangling listbox before prompting user
+        el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+        const labels = pool.map((o) => (o.getAttribute('aria-label') || o.textContent || '').trim()).filter(Boolean);
+        return { status: 'unmatched', optionLabels: labels };
+      }
+
+      if (!chosen) {
+        chosen = pool[Math.floor(Math.random() * pool.length)];
+      }
+      triggerOptionClick(chosen);
+      return { status: 'filled' };
     } catch (_) {
-      return false;
+      return { status: 'error' };
     }
   }
 
@@ -253,29 +311,6 @@
       return true;
     }
     return false;
-  }
-
-  function matchOptionByText(options, getLabel, desiredValues) {
-    for (const raw of desiredValues) {
-      if (!raw || typeof raw !== 'string' || !raw.trim()) continue;
-      const candidates = [raw.trim()];
-      if (globalThis.FFEngine?.transliterate) {
-        candidates.push(globalThis.FFEngine.transliterate.toAmharic(raw.trim()));
-        candidates.push(globalThis.FFEngine.transliterate.toEnglish(raw.trim()));
-      }
-      for (const cand of candidates) {
-        const needle = cand.toLowerCase();
-        const exact = options.find((o) => {
-          const txt = (getLabel(o) || '').trim().toLowerCase();
-          const val = (o.value || '').trim().toLowerCase();
-          return txt === needle || (val && val === needle);
-        });
-        if (exact) return exact;
-        const partial = options.find((o) => (getLabel(o) || '').trim().toLowerCase().includes(needle));
-        if (partial) return partial;
-      }
-    }
-    return null;
   }
 
   function fillSelectElement(selectEl, settings, meta = null, rules = []) {
@@ -387,6 +422,7 @@
     const pageCache = buildPageCache();
     const contextState = matcher.createFillContext ? matcher.createFillContext(settings) : { lastPassword: '', lastEmail: '' };
     const radioGroups = new Map();
+    const checkboxGroups = new Map();
     const textItems = [];
     const unknownItems = [];
     const allMetas = [];
@@ -402,11 +438,30 @@
 
       const role = el.getAttribute('role');
       const hasPopup = el.getAttribute('aria-haspopup');
-      if ((role === 'combobox' || hasPopup === 'listbox') && meta.tagName !== 'select' && meta.tagName !== 'input') {
-        if (settings.fillCustomComboboxes !== false && (await fillCustomCombobox(el))) {
-          filledCount++;
+      if ((role === 'combobox' || hasPopup === 'listbox') && meta.tagName !== 'select') {
+        if (settings.fillCustomComboboxes !== false) {
+          const cbRes = await fillCustomCombobox(el, settings, meta, rules);
+          if (cbRes?.status === 'filled') {
+            filledCount++;
+            continue;
+          }
+          if (cbRes?.status === 'unmatched' && settings.askForUnknownFields !== false) {
+            const scope = getScopeContext(el, pageCache);
+            const lang = detector.detectLanguage(meta, scope, effectiveMode);
+            unknownItems.push({
+              kind: 'combobox',
+              el,
+              meta,
+              lang,
+              choiceOptions: cbRes.optionLabels.slice(0, 12),
+              index: `cmb_${unknownItems.length}`
+            });
+            continue;
+          }
+          if (meta.tagName !== 'input') continue;
+        } else if (meta.tagName !== 'input') {
+          continue;
         }
-        continue;
       }
 
       if (meta.tagName === 'input' && meta.type === 'radio') {
@@ -419,17 +474,14 @@
 
       if (meta.tagName === 'input' && meta.type === 'checkbox') {
         if (!settings.fillCheckboxesAndRadios) continue;
-        if (!settings.overwriteExisting && el.checked) continue;
-        if (settings.useCustomProfile) {
-          const cbText = `${meta.label} ${meta.nearbyText} ${meta.name} ${meta.id}`;
-          const isConsent = /(agree|terms|privacy|consent|policy|accept|confirm|እስማማለሁ|ውሎች|ደንብ)/i.test(cbText);
-          const savedAns = matcher.getSavedAnswer?.(meta, settings, null);
-          const shouldCheck = isConsent || (savedAns && /^(yes|true|1|checked|አዎ)$/i.test(savedAns));
-          if (!shouldCheck) continue;
-        }
-        setNativeChecked(el, true);
-        dispatchFrameworkEvents(el, settings.triggerEvents);
-        filledCount++;
+        const groupContainer = el.closest('[role="listitem"], fieldset, .form-group, .field');
+        const groupId = el.name
+          ? `${el.form ? el.form.id || 'f' : 'doc'}::name::${el.name}`
+          : groupContainer
+            ? `cont::${Array.from(document.querySelectorAll('[role="listitem"], fieldset, .form-group, .field')).indexOf(groupContainer)}`
+            : `single::${el.id || Math.random()}`;
+        if (!checkboxGroups.has(groupId)) checkboxGroups.set(groupId, []);
+        checkboxGroups.get(groupId).push(el);
         continue;
       }
 
@@ -601,7 +653,7 @@
         }
         if (!chosen) chosen = radios[Math.floor(Math.random() * radios.length)];
         if (chosen) {
-          chosen.click();
+          triggerOptionClick(chosen);
           filledCount++;
         }
       }
@@ -611,9 +663,76 @@
         if (cb.tagName === 'INPUT' || cb.getAttribute('aria-disabled') === 'true') continue;
         if (settings.ignoreHiddenFields && !isElementVisible(cb)) continue;
         if (!settings.overwriteExisting && cb.getAttribute('aria-checked') === 'true') continue;
+        if (settings.useCustomProfile) {
+          const cbMeta = extractFieldMetadata(cb);
+          const cbText = `${cbMeta.label} ${cbMeta.nearbyText} ${cbMeta.ariaLabel} ${cb.textContent || ''}`;
+          const isConsent = matcher.isConsentCheckboxText ? matcher.isConsentCheckboxText(cbText) : false;
+          const savedAns = matcher.getSavedAnswer?.(cbMeta, settings, null);
+          const shouldCheck = isConsent || (savedAns && /^(yes|true|1|checked|አዎ)$/i.test(savedAns));
+          if (!shouldCheck) continue;
+        }
         if (cb.getAttribute('aria-checked') !== 'true') {
-          cb.click();
+          triggerOptionClick(cb);
           filledCount++;
+        }
+      }
+    }
+
+    // Process native checkbox groups & standalone checkboxes
+    for (const group of checkboxGroups.values()) {
+      if (group.length === 1) {
+        const cb = group[0];
+        if (!settings.overwriteExisting && cb.checked) continue;
+        if (settings.useCustomProfile) {
+          const meta = extractFieldMetadata(cb);
+          const cbText = `${meta.label} ${meta.nearbyText} ${meta.name} ${meta.id}`;
+          const isConsent = matcher.isConsentCheckboxText ? matcher.isConsentCheckboxText(cbText) : false;
+          const savedAns = matcher.getSavedAnswer?.(meta, settings, null);
+          const shouldCheck = isConsent || (savedAns && /^(yes|true|1|checked|አዎ)$/i.test(savedAns));
+          if (!shouldCheck) continue;
+        }
+        setNativeChecked(cb, true);
+        dispatchFrameworkEvents(cb, settings.triggerEvents);
+        filledCount++;
+      } else {
+        const alreadyChecked = group.some((c) => c.checked);
+        if (!settings.overwriteExisting && alreadyChecked) continue;
+        const firstMeta = extractFieldMetadata(group[0]);
+        const questionTitle = firstMeta.nearbyText || firstMeta.ariaLabel || firstMeta.name || firstMeta.label;
+        const groupMeta = { ...firstMeta, label: questionTitle };
+
+        if (settings.useCustomProfile) {
+          const savedAns = matcher.getSavedAnswer?.(groupMeta, settings, null);
+          const desired = savedAns || (matcher.matchRule(groupMeta, rules)?.type ? settings.customProfile?.[matcher.matchRule(groupMeta, rules).type] : null);
+          const hits = desired && matcher.matchMultipleOptions
+            ? matcher.matchMultipleOptions(group, (c) => getAssociatedLabelText(c) || c.value, desired)
+            : [];
+          if (hits.length > 0) {
+            for (const c of hits) {
+              setNativeChecked(c, true);
+              dispatchFrameworkEvents(c, settings.triggerEvents);
+              filledCount++;
+            }
+          } else if (settings.askForUnknownFields !== false) {
+            const scope = getScopeContext(group[0], pageCache);
+            const lang = detector.detectLanguage(groupMeta, scope, effectiveMode);
+            unknownItems.push({
+              kind: 'checkbox-group',
+              el: group[0],
+              group,
+              meta: groupMeta,
+              lang,
+              choiceOptions: group.map((c) => getAssociatedLabelText(c) || c.value).filter(Boolean).slice(0, 12),
+              index: `cbg_${unknownItems.length}`
+            });
+          }
+        } else {
+          const chosen = group[Math.floor(Math.random() * group.length)];
+          if (chosen) {
+            setNativeChecked(chosen, true);
+            dispatchFrameworkEvents(chosen, settings.triggerEvents);
+            filledCount++;
+          }
         }
       }
     }
@@ -649,6 +768,18 @@
             const chosen = matchOptionByText(item.radios, (r) => r.getAttribute('aria-label') || r.textContent, [val]);
             if (chosen) {
               chosen.click();
+              filledCount++;
+            }
+          } else if (item.kind === 'combobox') {
+            const cbRes = await fillCustomCombobox(item.el, { ...settings, useCustomProfile: true, customProfile: { ...settings.customProfile }, savedAnswers: { ...(settings.savedAnswers || {}), [matcher.getQuestionKey(item.meta)]: val } }, item.meta, rules);
+            if (cbRes?.status === 'filled') filledCount++;
+          } else if (item.kind === 'checkbox-group') {
+            const hits = matcher.matchMultipleOptions
+              ? matcher.matchMultipleOptions(item.group, (c) => getAssociatedLabelText(c) || c.value, val)
+              : [];
+            for (const c of hits) {
+              setNativeChecked(c, true);
+              dispatchFrameworkEvents(c, settings.triggerEvents);
               filledCount++;
             }
           } else {
@@ -719,8 +850,8 @@
     if (matcher.isIgnoredField(meta, settings)) return { filledCount: 0 };
 
     if (meta.tagName === 'select') {
-      const ok = fillSelectElement(el, settings);
-      return { filledCount: ok ? 1 : 0 };
+      const selRes = fillSelectElement(el, settings, meta, rules);
+      return { filledCount: selRes?.status === 'filled' ? 1 : 0 };
     }
     if (meta.tagName === 'input' && (meta.type === 'checkbox' || meta.type === 'radio')) {
       setNativeChecked(el, true);
