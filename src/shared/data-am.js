@@ -248,6 +248,15 @@
       }
       case 'age':
         return String(randInt(20, 58));
+      case 'salary':
+      case 'amount':
+        return String(randInt(8, 85) * 1000);
+      case 'telegram':
+        return `@${p.username}`;
+      case 'linkedin':
+        return `https://www.linkedin.com/in/${p.first.rom}-${p.last.rom}`;
+      case 'github':
+        return `https://github.com/${p.first.rom}-${p.last.rom}`;
       case 'subject':
         return pick(SUBJECTS);
       case 'education':
