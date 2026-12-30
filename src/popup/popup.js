@@ -120,6 +120,9 @@
 
       if (payload.action === 'CLEAR_ALL') {
         setStatus(`Cleared ${res?.clearedCount ?? 0} fields.`);
+      } else if (payload.action === 'UNDO_FILL') {
+        const n = res?.restoredCount ?? 0;
+        setStatus(n > 0 ? `Undid ${n} field${n === 1 ? '' : 's'}.` : 'Nothing to undo.');
       } else if (res?.ignoredDomain) {
         setStatus('Skipped: domain is on your ignore list.');
       } else {
@@ -179,6 +182,10 @@
 
   document.getElementById('btnFillEn').addEventListener('click', () => {
     runOnActiveTab({ action: 'FILL_ALL', lang: 'en' });
+  });
+
+  document.getElementById('btnUndo').addEventListener('click', () => {
+    runOnActiveTab({ action: 'UNDO_FILL' });
   });
 
   document.getElementById('btnClear').addEventListener('click', () => {
