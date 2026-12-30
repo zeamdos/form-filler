@@ -4,7 +4,8 @@
   const ns = (root.FFEngine = root.FFEngine || {});
   const STORAGE_KEYS = {
     SETTINGS: 'ff_settings_v1',
-    RULES: 'ff_rules_v1'
+    RULES: 'ff_rules_v1',
+    STATS: 'ff_stats_v1'
   };
 
   function normalizeProfiles(settings, defaults, hasExplicitProfiles = true) {
@@ -190,11 +191,33 @@
     return defaults;
   }
 
+  async function getStats() {
+    const empty = { totalFills: 0, totalFields: 0 };
+    if (typeof chrome === 'undefined' || !chrome.storage) return empty;
+    const res = await storageGet(chrome.storage.local || chrome.storage.sync, [STORAGE_KEYS.STATS]);
+    return { ...empty, ...(res[STORAGE_KEYS.STATS] || {}) };
+  }
+
+  async function recordFillStats(fieldsCount) {
+    if (!fieldsCount || fieldsCount <= 0) return getStats();
+    const cur = await getStats();
+    const next = {
+      totalFills: (cur.totalFills || 0) + 1,
+      totalFields: (cur.totalFields || 0) + Number(fieldsCount)
+    };
+    if (typeof chrome !== 'undefined' && chrome.storage) {
+      await storageSet(chrome.storage.local || chrome.storage.sync, { [STORAGE_KEYS.STATS]: next }).catch(() => {});
+    }
+    return next;
+  }
+
   ns.storage = {
     STORAGE_KEYS,
     loadConfig,
     saveSettings,
     saveRules,
+    getStats,
+    recordFillStats,
     resetAll
   };
 
