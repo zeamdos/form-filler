@@ -814,3 +814,24 @@ test('Ethiopian TIN, bank, university, zone, and license plate generators work i
   const enBank = matcher.generateValueForField({ tagName: 'input', type: 'text', label: 'Bank Name' }, 'en', DEFAULT_SETTINGS, DEFAULT_RULES, {});
   assert.ok(enBank.length > 3 && !detector.hasEthiopic(enBank));
 });
+
+test('QA test credit card is Luhn-valid and CVV/expiry match expected formats', () => {
+  const card = matcher.generateValueForField({ tagName: 'input', type: 'text', name: 'cardNumber' }, 'en', DEFAULT_SETTINGS, DEFAULT_RULES, {});
+  assert.match(card, /^4111\d{12}$/);
+  let sum = 0;
+  for (let i = 0; i < card.length; i++) {
+    let d = Number(card[card.length - 1 - i]);
+    if (i % 2 === 1) {
+      d *= 2;
+      if (d > 9) d -= 9;
+    }
+    sum += d;
+  }
+  assert.equal(sum % 10, 0);
+
+  const cvv = matcher.generateValueForField({ tagName: 'input', type: 'text', name: 'cvv' }, 'en', DEFAULT_SETTINGS, DEFAULT_RULES, {});
+  assert.match(cvv, /^\d{3}$/);
+
+  const exp = matcher.generateValueForField({ tagName: 'input', type: 'text', name: 'cardExpiry' }, 'en', DEFAULT_SETTINGS, DEFAULT_RULES, {});
+  assert.match(exp, /^(0[1-9]|1[0-2])\/\d{2}$/);
+});
