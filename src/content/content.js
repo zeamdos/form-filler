@@ -6,6 +6,50 @@
 
   const { DEFAULT_SETTINGS, DEFAULT_RULES, storage, detector, matcher } = globalThis.FFEngine || {};
   let lastContextElement = null;
+  let lastFillSnapshot = [];
+
+  function captureSnapshot(el) {
+    if (!el || !el.isConnected) return;
+    if (lastFillSnapshot.some((s) => s.el === el)) return;
+    const tag = el.tagName;
+    if (tag === 'INPUT' && (el.type === 'checkbox' || el.type === 'radio')) {
+      lastFillSnapshot.push({ el, kind: 'checked', prev: el.checked });
+    } else if (tag === 'SELECT') {
+      lastFillSnapshot.push({ el, kind: 'select', prev: el.selectedIndex });
+    } else if (el.isContentEditable) {
+      lastFillSnapshot.push({ el, kind: 'textContent', prev: el.textContent });
+    } else {
+      lastFillSnapshot.push({ el, kind: 'value', prev: el.value });
+    }
+  }
+
+  async function undoLastFill() {
+    if (!lastFillSnapshot.length) {
+      showToast('Nothing to undo', 'info');
+      return { restoredCount: 0 };
+    }
+    const { settings } = await getStoredConfig();
+    let restoredCount = 0;
+    for (const snap of lastFillSnapshot) {
+      if (!snap.el || !snap.el.isConnected) continue;
+      if (snap.kind === 'checked') {
+        setNativeChecked(snap.el, snap.prev);
+      } else if (snap.kind === 'select') {
+        snap.el.selectedIndex = snap.prev;
+      } else if (snap.kind === 'textContent') {
+        snap.el.textContent = snap.prev;
+      } else {
+        setNativeValue(snap.el, snap.prev);
+      }
+      dispatchFrameworkEvents(snap.el, settings.triggerEvents);
+      restoredCount++;
+    }
+    lastFillSnapshot = [];
+    if (settings.showToast && window === window.top) {
+      showToast(`Undid ${restoredCount} field${restoredCount === 1 ? '' : 's'}`, 'info');
+    }
+    return { restoredCount };
+  }
 
   document.addEventListener(
     'contextmenu',
@@ -432,6 +476,7 @@
       return { filledCount: 0, ignoredDomain: true, langCounts: { am: 0, en: 0 } };
     }
 
+    lastFillSnapshot = [];
     const effectiveMode = overrideLang || settings.languageMode || 'auto';
     const elements = collectElements(container);
     const pageCache = buildPageCache();
@@ -580,10 +625,12 @@
       }
 
       if (item.meta.isContentEditable) {
+        captureSnapshot(item.el);
         item.el.focus();
         item.el.textContent = value;
         dispatchFrameworkEvents(item.el, settings.triggerEvents);
       } else {
+        captureSnapshot(item.el);
         applyTextValue(item.el, value, settings);
       }
       langCounts[lang]++;
@@ -1200,6 +1247,13 @@
 
       if (msg.action === 'CLEAR_ALL') {
         clearContainer(document)
+          .then((res) => sendResponse({ ok: true, ...res }))
+          .catch((err) => sendResponse({ ok: false, error: err.message }));
+        return true;
+      }
+
+      if (msg.action === 'UNDO_FILL') {
+        undoLastFill()
           .then((res) => sendResponse({ ok: true, ...res }))
           .catch((err) => sendResponse({ ok: false, error: err.message }));
         return true;
