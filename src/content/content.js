@@ -467,8 +467,12 @@
     }
   }
 
-  async function fillContainer(container, overrideLang = null) {
-    const { settings, rules } = await getStoredConfig();
+  async function fillContainer(container, overrideLang = null, options = {}) {
+    const rawConfig = await getStoredConfig();
+    const settings = options.onlyEmpty
+      ? { ...rawConfig.settings, overwriteExisting: false }
+      : rawConfig.settings;
+    const rules = rawConfig.rules;
     if (matcher.isDomainIgnored?.(window.location.hostname, settings.ignoredDomains)) {
       if (settings.showToast && window === window.top) {
         showToast('Skipped: domain is on your ignore list', 'info');
@@ -1224,6 +1228,13 @@
 
       if (msg.action === 'FILL_ALL') {
         fillContainer(document, msg.lang || null)
+          .then((res) => sendResponse({ ok: true, ...res }))
+          .catch((err) => sendResponse({ ok: false, error: err.message }));
+        return true;
+      }
+
+      if (msg.action === 'FILL_ALL_EMPTY') {
+        fillContainer(document, msg.lang || null, { onlyEmpty: true })
           .then((res) => sendResponse({ ok: true, ...res }))
           .catch((err) => sendResponse({ ok: false, error: err.message }));
         return true;
