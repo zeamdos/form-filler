@@ -28,6 +28,13 @@
     'dire dawa': 'ድሬዳዋ',
     'jimma': 'ጅማ',
     'dessie': 'ደሴ',
+    'arba minch': 'አርባ ምንጭ',
+    'bishoftu': 'ቢሾፍቱ',
+    'shashemene': 'ሻሸመኔ',
+    'harar': 'ሐረር',
+    'jijiga': 'ጅግጅጋ',
+    'semera': 'ሰመራ',
+    'asosa': 'አሶሳ',
     'oromia': 'ኦሮሚያ',
     'amhara': 'አማራ',
     'tigray': 'ትግራይ',
@@ -42,7 +49,11 @@
     'developer': 'ገንቢ',
     'manager': 'ሥራ አስኪያጅ',
     'teacher': 'መምህር',
-    'doctor': 'ሐኪም'
+    'doctor': 'ሐኪም',
+    'accountant': 'የሂሳብ ባለሙያ',
+    'engineer': 'መሐንዲስ',
+    'nurse': 'ነርስ',
+    'addis ababa university': 'አዲስ አበባ ዩኒቨርሲቲ'
   };
 
   const AM_TO_EN_DICT = {};
