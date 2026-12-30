@@ -7,7 +7,8 @@
   const LATIN_GLOBAL_RE = /[A-Za-z]/g;
 
   // Common UI chrome/boilerplate that appears on forms regardless of question language
-  const BOILERPLATE_RE = /\b(required|optional|your answer|choose|select|enter|type here|clear selection|submit|next|back)\b|\*/gi;
+  const BOILERPLATE_RE = /\b(required|optional|your answer|choose|select|enter|type here|clear selection|submit|next|back)\b|\*|ምረጥ|ይምረጡ|አስገባ|ግዴታ/gi;
+  const AM_INTERROGATIVE_RE = /(?:^|\s)(ምን|እንዴት|የት|መቼ|ስንት|ማን|ለምን|የትኛው)(?=\s|$|[?؟])/u;
 
   function hasEthiopic(text) {
     if (!text || typeof text !== 'string') return false;
