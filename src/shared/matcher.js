@@ -98,31 +98,44 @@
       .filter(Boolean);
   }
 
+  const SINGLE_LINE_ONLY_TYPES = new Set([
+    'firstName', 'middleName', 'lastName', 'fullName', 'email', 'confirmEmail',
+    'phone', 'username', 'password', 'confirmPassword', 'url', 'city', 'subcity',
+    'woreda', 'kebele', 'region', 'country', 'zipCode', 'nationalId', 'birthDate',
+    'ethiopianDate', 'age'
+  ]);
+
   function matchRule(fieldMeta, rules) {
     const autocomplete = (fieldMeta.autocomplete || '').trim().toLowerCase();
     if (autocomplete && AUTOCOMPLETE_MAP[autocomplete]) {
       return { type: AUTOCOMPLETE_MAP[autocomplete], language: 'auto', source: 'autocomplete' };
     }
 
-    const primaryRaw = [
-      fieldMeta.label,
+    const isMultiLine = fieldMeta.tagName === 'textarea' || fieldMeta.isContentEditable;
+    const directFieldRaw = [
       fieldMeta.placeholder,
       fieldMeta.ariaLabel,
       fieldMeta.name,
       fieldMeta.id,
       fieldMeta.title
     ].filter(Boolean);
+    const primaryRaw = [
+      fieldMeta.label,
+      ...directFieldRaw
+    ].filter(Boolean);
 
     const nearbyRaw = [fieldMeta.nearbyText].filter(Boolean);
     const secondaryRaw = [fieldMeta.className].filter(Boolean);
 
-    function findMatchingRule(rawList) {
+    function findMatchingRule(rawList, allowedTypes = null) {
       if (!rawList.length) return null;
       const normalizedCandidates = rawList.map(normalizeToken).filter(Boolean);
       const wordLists = rawList.map(tokenizeWords);
 
       for (const rule of rules || []) {
         if (!rule || rule.enabled === false) continue;
+        if (isMultiLine && SINGLE_LINE_ONLY_TYPES.has(rule.type)) continue;
+        if (allowedTypes && !allowedTypes.has(rule.type)) continue;
         const matchers = Array.isArray(rule.matchers) ? rule.matchers : [];
 
         for (const m of matchers) {
@@ -167,7 +180,14 @@
       return null;
     }
 
-    return findMatchingRule(primaryRaw) || findMatchingRule(nearbyRaw) || findMatchingRule(secondaryRaw);
+    const SUB_FIELD_TYPES = new Set(['firstName', 'middleName', 'lastName', 'streetAddress', 'city', 'subcity', 'woreda', 'kebele', 'region', 'country', 'zipCode']);
+    const primaryMatch = findMatchingRule(primaryRaw);
+    if (primaryMatch && (primaryMatch.type === 'fullName' || primaryMatch.type === 'address')) {
+      const directSubMatch = findMatchingRule(directFieldRaw, SUB_FIELD_TYPES);
+      if (directSubMatch) return directSubMatch;
+    }
+
+    return primaryMatch || findMatchingRule(nearbyRaw) || findMatchingRule(secondaryRaw);
   }
 
   function generatePassword(length = 12) {
@@ -545,6 +565,40 @@
     return [];
   }
 
+  function normalizePhoneForField(phone, fieldMeta) {
+    const raw = String(phone || '').trim();
+    if (!raw) return raw;
+    const digits = raw.replace(/[\s\-()]/g, '');
+    const hint = `${fieldMeta?.placeholder || ''} ${fieldMeta?.label || ''}`;
+    const maxLen = Number(fieldMeta?.maxLength);
+
+    if (/^\+251([79]\d{8})$/.test(digits)) {
+      const local = '0' + digits.slice(4);
+      if ((Number.isFinite(maxLen) && maxLen > 0 && maxLen <= 10) || /\b09\d*/.test(hint)) {
+        return local;
+      }
+    } else if (/^0([79]\d{8})$/.test(digits)) {
+      if (/\+251/.test(hint)) {
+        return '+251' + digits.slice(1);
+      }
+    }
+    return raw;
+  }
+
+  function normalizeDateForInput(dateStr) {
+    const s = String(dateStr || '').trim();
+    if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+    const dmy = s.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
+    if (dmy) {
+      return `${dmy[3]}-${dmy[2].padStart(2, '0')}-${dmy[1].padStart(2, '0')}`;
+    }
+    const ymdSlash = s.match(/^(\d{4})[\/\-](\d{1,2})[\/\-](\d{1,2})$/);
+    if (ymdSlash) {
+      return `${ymdSlash[1]}-${ymdSlash[2].padStart(2, '0')}-${ymdSlash[3].padStart(2, '0')}`;
+    }
+    return s;
+  }
+
   function generateValueForField(fieldMeta, detectedLang, settings = {}, rules = [], contextState = {}, aiHint = null) {
     const { dataEn, dataAm, defaults } = getDeps();
     const activeRules = rules && rules.length ? rules : defaults.DEFAULT_RULES;
@@ -560,14 +614,22 @@
           return contextState.lastEmail;
         }
         const profileEmail = getCustomProfileValue('email', settings);
-        const email = profileEmail || (detectedLang === 'am' ? dataAm : dataEn).generate('email', settings, persona);
-        contextState.lastEmail = email;
+        const savedEmail = getSavedAnswer(fieldMeta, settings, detectedLang);
+        const email = profileEmail || savedEmail || (settings.useCustomProfile && settings.noGuessUnknown ? null : (detectedLang === 'am' ? dataAm : dataEn).generate('email', settings, persona));
+        if (email) contextState.lastEmail = email;
         return email;
       }
-      case 'url':
-        return getCustomProfileValue('url', settings) || (detectedLang === 'am' ? dataAm : dataEn).generate('url', settings, persona);
-      case 'tel':
-        return getCustomProfileValue('phone', settings) || (detectedLang === 'am' ? dataAm : dataEn).generate('phone', settings, persona);
+      case 'url': {
+        const profUrl = getCustomProfileValue('url', settings);
+        const savedUrl = getSavedAnswer(fieldMeta, settings, detectedLang);
+        return profUrl || savedUrl || (settings.useCustomProfile && settings.noGuessUnknown ? null : (detectedLang === 'am' ? dataAm : dataEn).generate('url', settings, persona));
+      }
+      case 'tel': {
+        const profPhone = getCustomProfileValue('phone', settings);
+        const savedPhone = getSavedAnswer(fieldMeta, settings, detectedLang);
+        const rawPhone = profPhone || savedPhone || (settings.useCustomProfile && settings.noGuessUnknown ? null : (detectedLang === 'am' ? dataAm : dataEn).generate('phone', settings, persona));
+        return rawPhone ? normalizePhoneForField(rawPhone, fieldMeta) : null;
+      }
       case 'password': {
         const matchedRule = matchRule(fieldMeta, activeRules);
         if (matchedRule?.type === 'confirmPassword' && contextState.lastPassword) {
@@ -582,9 +644,15 @@
         const matched = matchRule(fieldMeta, activeRules);
         if (matched?.type) {
           const profVal = getCustomProfileValue(matched.type, settings, detectedLang);
-          if (profVal) return profVal;
+          if (profVal) {
+            const numMatch = String(profVal).match(/-?\d+(?:\.\d+)?/);
+            if (numMatch) return numMatch[0];
+          }
           const savedVal = getSavedAnswer(fieldMeta, settings, detectedLang);
-          if (savedVal) return savedVal;
+          if (savedVal) {
+            const numMatch = String(savedVal).match(/-?\d+(?:\.\d+)?/);
+            if (numMatch) return numMatch[0];
+          }
         }
         if (settings.useCustomProfile && settings.noGuessUnknown) {
           return null;
@@ -595,9 +663,9 @@
         const matched = matchRule(fieldMeta, activeRules);
         if (matched?.type === 'birthDate') {
           const profileBirthDate = getCustomProfileValue('birthDate', settings);
-          if (profileBirthDate) return profileBirthDate;
+          if (profileBirthDate) return normalizeDateForInput(profileBirthDate);
           const savedBirth = getSavedAnswer(fieldMeta, settings, detectedLang);
-          if (savedBirth) return savedBirth;
+          if (savedBirth) return normalizeDateForInput(savedBirth);
           if (settings.useCustomProfile && settings.noGuessUnknown) return null;
         }
         return generateDateInRange(fieldMeta.min, fieldMeta.max, matched?.type === 'birthDate');
@@ -650,7 +718,7 @@
       } else {
         const profVal = getCustomProfileValue(rule.type, settings, effectiveLang);
         if (profVal) {
-          value = profVal;
+          value = rule.type === 'phone' ? normalizePhoneForField(profVal, fieldMeta) : profVal;
         } else if (savedAns) {
           value = savedAns;
         } else if (settings.useCustomProfile && settings.noGuessUnknown) {
@@ -690,12 +758,73 @@
     return applyLengthConstraints(value, fieldMeta);
   }
 
+  function isConsentCheckboxText(text) {
+    return /(agree|terms|privacy|consent|policy|accept|confirm|i understand|እስማማለሁ|ውሎች|ደንብ)/i.test(String(text || ''));
+  }
+
+  const OPTION_ALIASES = {
+    'ethiopia': ['et', 'eth', '251', '+251'],
+    'united states': ['us', 'usa'],
+    'united kingdom': ['uk', 'gb', 'gbr'],
+    'male': ['m'],
+    'female': ['f']
+  };
+
+  function matchOption(items, getLabel, desiredValues) {
+    if (!Array.isArray(items) || !Array.isArray(desiredValues) || desiredValues.length === 0) return null;
+    const { transliterate } = getDeps();
+    for (const raw of desiredValues) {
+      if (!raw || typeof raw !== 'string' || !raw.trim()) continue;
+      const candidates = [raw.trim()];
+      if (transliterate) {
+        candidates.push(transliterate.toAmharic(raw.trim()));
+        candidates.push(transliterate.toEnglish(raw.trim()));
+      }
+      const aliasList = OPTION_ALIASES[raw.trim().toLowerCase()];
+      if (aliasList) candidates.push(...aliasList);
+
+      for (const cand of candidates) {
+        const needle = cand.toLowerCase();
+        if (!needle) continue;
+        const exact = items.find((o) => {
+          const txt = String(getLabel(o) || '').trim().toLowerCase();
+          const val = String(o?.value || '').trim().toLowerCase();
+          return txt === needle || (val && val === needle);
+        });
+        if (exact) return exact;
+        if (needle.length >= 3) {
+          const partial = items.find((o) => String(getLabel(o) || '').trim().toLowerCase().includes(needle));
+          if (partial) return partial;
+        }
+      }
+    }
+    return null;
+  }
+
+  function matchMultipleOptions(items, getLabel, desiredStr) {
+    if (!Array.isArray(items) || typeof desiredStr !== 'string' || !desiredStr.trim()) return [];
+    const parts = desiredStr.split(/[,;|]+/).map((s) => s.trim()).filter(Boolean);
+    const matched = [];
+    const seen = new Set();
+    for (const part of parts) {
+      const hit = matchOption(items, getLabel, [part]);
+      if (hit && !seen.has(hit)) {
+        seen.add(hit);
+        matched.push(hit);
+      }
+    }
+    return matched;
+  }
+
   ns.matcher = {
     normalizeToken,
     getQuestionKey,
     getSavedAnswer,
     computeQuestionSimilarity,
     extractQuickChoices,
+    isConsentCheckboxText,
+    matchOption,
+    matchMultipleOptions,
     isIgnoredField,
     matchesDomainPattern,
     isDomainIgnored,
