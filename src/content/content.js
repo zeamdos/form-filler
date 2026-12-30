@@ -45,10 +45,6 @@
       restoredCount++;
     }
     lastFillSnapshot = [];
-    if (filledCount > 0 && storage?.recordFillStats) {
-      storage.recordFillStats(filledCount).catch(() => {});
-    }
-
     if (settings.showToast && window === window.top) {
       showToast(`Undid ${restoredCount} field${restoredCount === 1 ? '' : 's'}`, 'info');
     }
@@ -478,11 +474,7 @@
       : rawConfig.settings;
     const rules = rawConfig.rules;
     if (matcher.isDomainIgnored?.(window.location.hostname, settings.ignoredDomains)) {
-      if (filledCount > 0 && storage?.recordFillStats) {
-      storage.recordFillStats(filledCount).catch(() => {});
-    }
-
-    if (settings.showToast && window === window.top) {
+      if (settings.showToast && window === window.top) {
         showToast('Skipped: domain is on your ignore list', 'info');
       }
       return { filledCount: 0, ignoredDomain: true, langCounts: { am: 0, en: 0 } };
@@ -1002,10 +994,6 @@
         dispatchFrameworkEvents(el, settings.triggerEvents);
         clearedCount++;
       }
-    }
-
-    if (filledCount > 0 && storage?.recordFillStats) {
-      storage.recordFillStats(filledCount).catch(() => {});
     }
 
     if (settings.showToast && window === window.top) {
