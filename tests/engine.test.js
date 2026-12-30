@@ -712,3 +712,88 @@ test('semantic question matching reuses saved answers across different phrasings
     'age'
   );
 });
+
+test('smart radio, checkbox, and custom dropdown option matching supports EN/AM and multi-select', () => {
+  const options = [
+    { label: 'Ethiopia', value: 'ET' },
+    { label: 'Kenya', value: 'KE' },
+    { label: 'United States', value: 'US' }
+  ];
+  assert.equal(matcher.matchOption(options, (o) => o.label, ['Ethiopia']).value, 'ET');
+  assert.equal(matcher.matchOption(options, (o) => o.label, ['ኢትዮጵያ']).value, 'ET');
+  assert.equal(matcher.matchOption(options, (o) => o.label, ['US']).value, 'US');
+
+  const langCheckboxes = [
+    { label: 'English', value: 'en' },
+    { label: 'Amharic', value: 'am' },
+    { label: 'Afan Oromo', value: 'om' }
+  ];
+  const multi = matcher.matchMultipleOptions(langCheckboxes, (c) => c.label, 'English, Amharic');
+  assert.deepEqual(multi.map((c) => c.value), ['en', 'am']);
+
+  assert.equal(matcher.isConsentCheckboxText('I agree to the Terms and Conditions'), true);
+  assert.equal(matcher.isConsentCheckboxText('በውሎች እና ሁኔታዎች እስማማለሁ'), true);
+  assert.equal(matcher.isConsentCheckboxText('Subscribe to weekly marketing emails'), false);
+
+  // Country ISO aliases
+  const isoCountries = [
+    { label: 'ET', value: 'ET' },
+    { label: 'US', value: 'US' }
+  ];
+  assert.equal(matcher.matchOption(isoCountries, (o) => o.label, ['Ethiopia']).value, 'ET');
+});
+
+test('textarea guard, phone/date/number normalization prevent subtle field corruption', () => {
+  // Multi-line textarea asking "Please state your reason for applying" must NOT match rule-region ("state")
+  assert.equal(
+    matcher.matchRule(
+      { tagName: 'textarea', type: 'textarea', label: 'Please state your reason for applying' },
+      DEFAULT_RULES
+    ).type,
+    'motivation'
+  );
+
+  // Phone normalization respects maxLength=10 and +251 placeholder
+  const intlProf = {
+    ...DEFAULT_SETTINGS,
+    useCustomProfile: true,
+    customProfile: { ...DEFAULT_SETTINGS.customProfile, phone: '+251911223344', birthDate: '15/05/1998' }
+  };
+  assert.equal(
+    matcher.generateValueForField({ tagName: 'input', type: 'tel', name: 'phone', maxLength: 10 }, 'en', intlProf, DEFAULT_RULES, {}),
+    '0911223344'
+  );
+  // Date normalization converts DD/MM/YYYY -> YYYY-MM-DD for <input type="date">
+  assert.equal(
+    matcher.generateValueForField({ tagName: 'input', type: 'date', name: 'birthDate' }, 'en', intlProf, DEFAULT_RULES, {}),
+    '1998-05-15'
+  );
+
+  // Number field extracts numeric value from savedAnswer like "21 years"
+  const numSaved = {
+    ...DEFAULT_SETTINGS,
+    useCustomProfile: true,
+    noGuessUnknown: true,
+    savedAnswers: { [matcher.getQuestionKey({ label: 'Age' })]: '21 years' }
+  };
+  assert.equal(
+    matcher.generateValueForField({ tagName: 'input', type: 'number', label: 'Age' }, 'en', numSaved, DEFAULT_RULES, {}),
+    '21'
+  );
+
+  // Missing email/tel/url in personal mode with noGuessUnknown returns null instead of fake data
+  const partialProf = { ...DEFAULT_SETTINGS, useCustomProfile: true, noGuessUnknown: true };
+  assert.equal(matcher.generateValueForField({ tagName: 'input', type: 'email', name: 'email' }, 'en', partialProf, DEFAULT_RULES, {}), null);
+  assert.equal(matcher.generateValueForField({ tagName: 'input', type: 'tel', name: 'phone' }, 'en', partialProf, DEFAULT_RULES, {}), null);
+  assert.equal(matcher.generateValueForField({ tagName: 'input', type: 'url', name: 'website' }, 'en', partialProf, DEFAULT_RULES, {}), null);
+
+  // Sub-field placeholder ("First Name", "Last Name") overrides container label ("Full Name")
+  assert.equal(
+    matcher.matchRule({ tagName: 'input', type: 'text', label: 'Full Name', placeholder: 'First Name' }, DEFAULT_RULES).type,
+    'firstName'
+  );
+  assert.equal(
+    matcher.matchRule({ tagName: 'input', type: 'text', label: 'Full Name', placeholder: 'Last Name' }, DEFAULT_RULES).type,
+    'lastName'
+  );
+});
