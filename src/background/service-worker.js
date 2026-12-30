@@ -155,6 +155,7 @@ chrome.commands.onCommand.addListener(async (command) => {
   let payload = null;
   if (command === 'fill-all-forms') payload = { action: 'FILL_ALL', lang: null };
   else if (command === 'fill-amharic') payload = { action: 'FILL_ALL', lang: 'am' };
+  else if (command === 'undo-last-fill') payload = { action: 'UNDO_FILL' };
   else if (command === 'clear-all-forms') payload = { action: 'CLEAR_ALL' };
 
   if (!payload) return;

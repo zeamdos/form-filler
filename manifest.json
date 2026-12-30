@@ -49,6 +49,9 @@
       },
       "description": "Fill all forms in Amharic (አማርኛ)"
     },
+    "undo-last-fill": {
+      "description": "Undo the last form fill on the current page"
+    },
     "clear-all-forms": {
       "description": "Clear all form fields on the current page"
     }
